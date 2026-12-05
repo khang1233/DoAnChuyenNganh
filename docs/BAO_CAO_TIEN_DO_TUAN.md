@@ -198,3 +198,36 @@ Toàn bộ quá trình chạy tự động 50 bản tin với mô hình `qwen3:8
 - Hoàn thiện toàn bộ các chương của báo cáo Đồ án chuyên ngành bản hoàn chỉnh.
 - Thiết kế bộ slide báo cáo bảo vệ đề tài trước Hội đồng đánh giá khoa học.
 - Đóng gói tài liệu bàn giao sản phẩm, kịch bản thuyết minh trực tiếp và hướng dẫn kiểm thử độc lập.
+
+---
+
+## Tuần 7: Từ 23/11/2026 đến 29/11/2026
+
+### 1. Mục tiêu trọng tâm của tuần
+- Chuyển đổi toàn bộ cấu trúc đầu ra của hệ thống sang tiêu chuẩn Pure Agentic Skill, gỡ bỏ thư mục quy tắc tĩnh cũ và các tab quy tắc rời rạc.
+- Xây dựng bộ phân loại dự án mục tiêu 3 lớp phủ khắp 4 phân hệ gồm Web, Mạng, Máy trạm và Phần cứng, ngăn ngừa nhận diện nhầm thư mục rỗng hoặc thư mục cấu hình kỹ năng của AI.
+- Khử trùng lặp chiến dịch xuyên suốt 6 nguồn tình báo quốc tế, trích xuất sạch toàn văn bài báo từ The Hacker News và ổn định hóa hàng đợi suy luận cục bộ.
+
+### 2. Phân công nhiệm vụ và tiến độ thực hiện chi tiết
+- **Trần Minh Khang**: loại bỏ thư mục quy tắc tĩnh `rules/` khỏi quy trình đóng gói tại `cti_core/agentic_defense_skill_engine.py` và `cti_core/skill_bundle_packager.py`, bổ sung công cụ thực thi độc lập `scripts/verify_threat.py`, chặn tự quét vào thư mục kỹ năng trong `cti_core/agent_context_orchestrator.py` và gia cố cơ chế lọc Fail-Closed.
+- **Nguyễn Phi Phúc**: xây dựng bộ phân loại mã nguồn 3 lớp theo 4 phân hệ trong `cti_core/wizard_api_service.py`, triển khai khử trùng lặp chiến dịch xuyên nguồn và làm sạch nội dung The Hacker News trong `cti_core/cti_crawler_service.py`, đồng thời tối ưu hàng đợi nền để giảm từ 3 xuống 1 lượt gọi LLM mỗi bài báo.
+- **Nguyễn Nhật Lâm**: hoàn thiện phân hệ thẩm định độ chính xác trực tiếp trên Dashboard, tải mô hình Ollama 1 chạm, giữ trạng thái phiên qua F5, bổ sung khung xem chuỗi suy luận AI 4 chặng trong Lịch sử và tích hợp nút tắt sạch hệ thống giải phóng toàn bộ 4 cổng mạng cùng GPU VRAM.
+
+---
+
+## Tuần 8: Từ 30/11/2026 đến 06/12/2026
+
+### 1. Mục tiêu trọng tâm của tuần
+- Hoàn thiện bộ chấm điểm xAI theo tiêu chí thực tế và đồng bộ kỹ năng trực tiếp sang các dự án đang bảo vệ khi có bài báo CTI mới.
+- Phát triển bộ nhận diện phiên bản runtime cùng gói phụ thuộc thực tế để phân cấp cảnh báo 2 mức vàng và đỏ chính xác theo phiên bản.
+- Tái cấu trúc giao diện Dashboard theo đúng luồng vận hành, bổ sung tùy chọn cửa sổ quét theo số tháng tùy chỉnh, kiểm thử nghiệm thu toàn hệ thống và cập nhật báo cáo lên GitHub.
+
+### 2. Phân công nhiệm vụ và tiến độ thực hiện chi tiết
+- **Trần Minh Khang**: hoàn thiện tính điểm tin cậy thực tế 4 tiêu chí trong `cti_core/skill_bundle_packager.py`, xuất `references/xai_audit_trail.json` cùng `references/trust_score_breakdown.json`; xây dựng hàm `extract_project_runtime_versions` và `evaluate_article_stack_match` phân cấp tô màu vàng cho trùng stack chung và tô màu đỏ cho trùng chính xác phiên bản.
+- **Nguyễn Phi Phúc**: hoàn thiện cơ chế đồng bộ live `sync_skills_to_registered_projects` trong `apply_to_project.py`, khắc phục lỗi quét lịch sử 1 năm bị thiếu dữ liệu bằng lấy mẫu cân bằng theo tháng trong `cti_crawler_service.py`, bổ sung tùy chọn cửa sổ `history_months` từ 1 đến 60 tháng và mở rộng bộ kiểm thử `src/security/test_agentic_pipeline.py` lên 18 ca đỗ 100%.
+- **Nguyễn Nhật Lâm**: sắp xếp lại giao diện `cti_core/live_dashboard_app.py` về 6 mục chính theo trình tự cùng menu Công cụ, xóa bỏ các biểu ngữ và nút hàng đợi trùng lặp, gom thao tác Bảo trì CSDL, dọn sạch tệp sinh lúc chạy khỏi Git, lập báo cáo tuần 07 cùng tuần 08 và đẩy mã nguồn lên GitHub.
+
+### 3. Kết quả nghiệm thu tuần 08
+- Kiểm thử tự động `pytest` đạt **18 / 18 ca**, kiểm tra `py_compile` và `node --check` trên toàn bộ mã nguồn Python và JavaScript giao diện đều thoát mã 0.
+- Chỉ số thực nghiệm trên 50 bản tin CTI duy trì mức Precision 98,44%, Recall 90,49%, F1-Score 94,30%, tỷ lệ bịa đặt 0,00% và dẫn chứng nguyên văn 100,00%.
+- Hạn chế còn lại: hệ thống mới đồng bộ kỹ năng phòng thủ ở máy cục bộ chứ chưa tự động mở Pull Request lên kho lưu trữ từ xa, và tốc độ xử lý bài báo dài phụ thuộc dung lượng VRAM của thiết bị trạm.
