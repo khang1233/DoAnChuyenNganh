@@ -1,76 +1,36 @@
+KHOA CÔNG NGHỆ THÔNG TIN - BỘ MÔN AN TOÀN THÔNG TIN
+MÔN HỌC: ĐỒ ÁN CHUYÊN NGÀNH
 # BÁO CÁO TIẾN ĐỘ HÀNG TUẦN - TUẦN 07
+**Giai đoạn:** CHUẨN HÓA KIẾN TRÚC PURE AGENTIC SKILL, PHÂN LOẠI DỰ ÁN 3 LỚP VÀ KHỬ TRÙNG LẶP ĐA NGUỒN
 
-- **Môn học**: Đồ án chuyên ngành
-- **Tên đề tài**: Tự động hóa quy trình CTI và sinh quy tắc phòng thủ ứng dụng AI Agent
-- **Giai đoạn**: Chuyển đổi trọn vẹn sang kiến trúc Pure Agentic Skill, chuẩn hóa phân loại dự án 4 phân hệ và tối ưu hóa bộ thu thập cùng hàng đợi xử lý cục bộ
-- **Thời gian thực hiện**: Từ 23/11/2026 đến 29/11/2026
-- **Giảng viên hướng dẫn**: Thầy Đinh Phương Nam
-- **Nhóm sinh viên thực hiện**:
-  - Nguyễn Phi Phúc - MSSV: 2387701131 - Lớp: 23DATA1 - Nhóm trưởng
-  - Trần Minh Khang - MSSV: 2387700027 - Lớp: 23DATA1 - Thành viên
-  - Nguyễn Nhật Lâm - MSSV: 2387700036 - Lớp: 23DATA1 - Thành viên
-
----
-
-## 1. Bảng chữ viết tắt và thuật ngữ
-
-| Ký hiệu / Thuật ngữ | Diễn giải đầy đủ |
+| Mục thông tin | Nội dung |
 | :--- | :--- |
-| CTI | Cyber Threat Intelligence, thông tin tình báo mối đe dọa an ninh mạng |
-| IOC | Indicator of Compromise, chỉ số xâm phạm gồm địa chỉ IP, tên miền, đường dẫn URL, mã băm và mã lỗ hổng CVE |
-| LLM | Large Language Model, mô hình ngôn ngữ lớn chạy cục bộ qua Ollama |
-| AST | Abstract Syntax Tree, cây cú pháp trừu tượng dùng kiểm tra cấu trúc mã nguồn |
-| xAI | Explainable AI, cơ chế giải trình bằng chứng trích dẫn nguyên văn và tiêu chí tin cậy |
-| SOP | Standard Operating Procedure, quy trình thao tác chuẩn cho tác tử AI |
-| CLI | Command Line Interface, giao diện dòng lệnh điều khiển hệ thống |
-| VRAM | Video Random Access Memory, bộ nhớ đồ họa trên card xử lý GPU |
-| JSON | JavaScript Object Notation, định dạng dữ liệu cấu trúc dạng khóa và giá trị |
-| YAML | YAML Ain't Markup Language, định dạng siêu dữ liệu đầu tệp Markdown |
+| **Tên đề tài:** | TỰ ĐỘNG HÓA QUY TRÌNH CTI VÀ SINH QUY TẮC PHÒNG THỦ ỨNG DỤNG AI AGENT. |
+| **Giảng viên hướng dẫn:** | Th.S Đinh Phương Nam |
+| **Nhóm sinh viên thực hiện:** | 1. Nguyễn Phi Phúc - MSSV: 2387701131 ; 2. Trần Minh Khang - MSSV: 2387700027 ; 3. Nguyễn Nhật Lâm - MSSV: 2387700036 |
+| **Thời gian thực hiện:** | Từ 23/11/2026 đến 29/11/2026 - Tuần thứ 7 trên 10 tuần |
+| **Trạng thái tiến độ:** | ĐÃ HOÀN THÀNH |
+| **Nhóm:** | 15 |
 
----
-
-## 2. Mục tiêu trọng tâm của tuần 07
-
-- Chuyển đổi toàn bộ cấu trúc đầu ra của hệ thống sang tiêu chuẩn Pure Agentic Skill, gỡ bỏ thư mục quy tắc tĩnh cũ và các tab quy tắc rời rạc.
-- Xây dựng bộ phân loại dự án mục tiêu 3 lớp phủ khắp 4 phân hệ gồm Web, Mạng, Máy trạm và Phần cứng, ngăn ngừa nhận diện nhầm thư mục rỗng hoặc thư mục cấu hình kỹ năng của AI.
+## I. MỤC TIÊU TRỌNG TÂM CỦA TUẦN
+- Chuyển đổi hoàn toàn đầu ra sang chuẩn Pure Agentic Skill, gỡ bỏ thư mục quy tắc tĩnh cũ và các khung cấu hình rời rạc.
+- Xây dựng bộ phân loại dự án mục tiêu 3 lớp phủ khắp 4 phân hệ Web, Mạng, Máy trạm và Phần cứng, ngăn ngừa nhận diện nhầm thư mục rỗng hoặc thư mục kỹ năng của AI.
 - Khử trùng lặp chiến dịch xuyên suốt 6 nguồn tình báo quốc tế, trích xuất sạch toàn văn bài báo từ The Hacker News và ổn định hóa hàng đợi suy luận cục bộ.
-- Tích hợp phân hệ thẩm định độ chính xác ngay trên giao diện chính, giữ ổn định trạng thái phiên làm việc sau thao tác tải lại trang và bổ sung nút tắt sạch giải phóng hoàn toàn GPU VRAM.
 
----
+## II. NỘI DUNG THỰC HIỆN VÀ PHÂN CÔNG CHI TIẾT
+- **Nguyễn Phi Phúc**: Xây dựng bộ phân loại mã nguồn 3 lớp theo 4 phân hệ trong `wizard_api_service.py`, triển khai thuật toán khử trùng lặp chiến dịch xuyên nguồn cùng chuẩn hóa toàn văn The Hacker News trong `cti_crawler_service.py` và tối ưu hàng đợi nền còn 1 lượt gọi LLM mỗi bài báo.
+- **Trần Minh Khang**: Gỡ bỏ thư mục quy tắc tĩnh `rules/` khỏi quy trình đóng gói tại `agentic_defense_skill_engine.py` và `skill_bundle_packager.py`, bổ sung công cụ kiểm chứng độc lập `scripts/verify_threat.py`, chặn tự quét vào thư mục kỹ năng trong `agent_context_orchestrator.py` và gia cố danh sách trắng Fail-Closed.
+- **Nguyễn Nhật Lâm**: Hoàn thiện phân hệ thẩm định độ chính xác trực tiếp trên Dashboard, tải mô hình Ollama một chạm, giữ trạng thái phiên qua F5, bổ sung khung xem chuỗi suy luận AI 4 chặng và tích hợp nút tắt sạch hệ thống giải phóng toàn bộ 4 cổng mạng cùng GPU VRAM.
 
-## 3. Phân công nhiệm vụ và tiến độ thực hiện chi tiết
+## III. KẾT QUẢ ĐẠT ĐƯỢC VÀ SẢN PHẨM BÀN GIAO
+- Gói kỹ năng xuất ra tuân thủ 100% chuẩn Pure Agentic Skill gồm `SKILL.md`, `manifest.json`, `scripts/verify_threat.py`, `scripts/verify_exploit.py`, `references/` và `examples/` đa ngôn ngữ, hoàn toàn không còn thư mục quy tắc tĩnh.
+- Thuật toán khử trùng lặp gộp chuẩn xác các bài viết cùng chiến dịch từ 6 nguồn quốc tế về bản phân tích kỹ thuật chi tiết nhất, đồng thời bộ phân loại 3 lớp xử lý an toàn trường hợp thư mục rỗng và dự án phần cứng IoT.
+- Bàn giao hệ thống điều khiển khởi chạy và dừng an toàn giải phóng 100% tài nguyên cổng mạng 8765, 8766, 8780, 11434 cùng GPU VRAM khi tắt hệ thống.
 
-- **Trần Minh Khang**:
-  - Thực hiện tái cấu trúc toàn diện hệ thống đóng gói kỹ năng tại `cti_core/agentic_defense_skill_engine.py` và `cti_core/skill_bundle_packager.py`, gỡ bỏ thư mục quy tắc tĩnh `rules/` để tập trung hoàn toàn vào kiến trúc Pure Agentic Skill.
-  - Bổ sung công cụ thực thi độc lập `scripts/verify_threat.py` vào từng gói kỹ năng, kèm cơ chế phòng ngừa tác tử tự quét ngược vào thư mục kỹ năng trong `cti_core/agent_context_orchestrator.py`.
-  - Gia cố quy tắc Fail-Closed trong `skill_bundle_packager.py`, tự động loại bỏ các địa chỉ hạ tầng công cộng khỏi danh sách chặn và chuyển mẫu kiểm thử PHP dễ bị nhận nhầm sang đuôi `.php.txt` an toàn.
+## IV. KHÓ KHĂN PHÁT SINH VÀ HƯỚNG GIẢI QUYẾT
+- Các bài báo từ The Hacker News thường lẫn khối điều hướng và quảng cáo bản tin ở đầu và cuối văn bản gốc; nhóm đã bổ sung bộ trích xuất DOM chuyên biệt để giữ nguyên văn báo cáo kỹ thuật kèm toàn bộ chỉ số IOC.
+- Thư mục dự án đích đôi khi chứa sẵn kỹ năng AI từ đợt quét trước gây tự nhiễm ngữ cảnh khi quét lại; nhóm đã thêm bộ lọc bỏ qua thư mục `.agent`, `.claude`, `.cursor`, `defense_skills` và `skills` trong `agent_context_orchestrator.py`.
 
-- **Nguyễn Phi Phúc**:
-  - Phát triển bộ phân loại mã nguồn 3 lớp theo 4 phân hệ Web, Mạng, Máy trạm và Phần cứng trong `cti_core/wizard_api_service.py`, loại trừ các thư mục `.claude`, `.gemini`, `.cursor` khỏi luồng quét AST và từ chối gán Scope khi thư mục chưa có mã nguồn.
-  - Triển khai thuật toán khử trùng lặp sự kiện xuyên nguồn trong `cti_core/cti_crawler_service.py` để giữ lại bản báo cáo chi tiết nhất, đồng thời lọc bỏ thanh bên quảng cáo và ảnh thu nhỏ khỏi văn bản đưa vào LLM.
-  - Tối ưu hóa hàng đợi nền tại `cti_core/live_dashboard_app.py`, cưỡng chế chỉ 1 bài báo ở trạng thái đang xử lý tại mỗi thời điểm, tránh mất cờ tự động và giảm số lượt gọi LLM từ 3 xuống 1 lượt cho mỗi bài báo.
-
-- **Nguyễn Nhật Lâm**:
-  - Hoàn thiện phân hệ thẩm định độ chính xác trực tiếp trên Dashboard, tính năng tải mô hình Ollama chỉ với 1 lần bấm và cơ chế khôi phục đầy đủ trạng thái Wizard khi tải lại trang.
-  - Xây dựng khung xem chuỗi lập luận 4 chặng trong mục Lịch sử và giữ nguyên vị trí cuộn trang khi hàng đợi nền hoàn tất phân tích bài mới.
-  - Cập nhật bảng đối chiếu song song Người và AI trên phân hệ Benchmark cổng 8780, đồng thời bổ sung nút tắt toàn hệ thống giúp giải phóng đồng thời cổng mạng 8765, 8766, 8780 và bộ nhớ GPU của Ollama.
-
----
-
-## 4. Kết quả đạt được trong tuần 07
-
-| STT | Hạng mục kỹ thuật | Mô-đun triển khai | Kết quả xác thực |
-| :---: | :--- | :--- | :--- |
-| 1 | Kiến trúc Pure Agentic Skill | `skill_bundle_packager.py`, `agentic_defense_skill_engine.py` | Loại bỏ 100% thư mục quy tắc tĩnh, bổ sung `scripts/verify_threat.py` thực thi trực tiếp |
-| 2 | Phân loại mã nguồn 3 lớp 4 phân hệ | `wizard_api_service.py` | Tự động định danh chính xác Web, Mạng, Máy trạm, Phần cứng và bỏ qua thư mục rỗng |
-| 3 | Thu thập sạch và khử trùng lặp | `cti_crawler_service.py` | Gộp bài trùng chiến dịch xuyên nguồn và loại sạch rác HTML khỏi prompt của LLM |
-| 4 | Ổn định hàng đợi và tối ưu suy luận | `live_dashboard_app.py` | Giảm 3 lần lượt gọi LLM mỗi bài báo, xử lý tuần tự 1 bài đang chạy không treo hàng đợi |
-| 5 | Giải phóng tài nguyên và kiểm thử | `live_dashboard_app.py`, `test_agentic_pipeline.py` | Đóng sạch 4 cổng dịch vụ từ giao diện và mở rộng kiểm thử tự động xác thực `verify_threat.py` |
-
----
-
-## 5. Kế hoạch tuần tiếp theo
-
-- Triển khai cơ chế tính điểm xAI theo từng tiêu chí thực tế và đồng bộ kỹ năng trực tiếp sang các dự án đích đang bảo vệ khi có tri thức CTI mới.
-- Phát triển bộ nhận diện phiên bản runtime cùng thư viện của dự án để phân cấp cảnh báo 2 mức vàng và đỏ theo đúng phiên bản ảnh hưởng.
-- Sắp xếp lại cấu trúc giao diện Dashboard cho gọn gàng, bổ sung tùy chọn cửa sổ lịch sử theo số tháng phục vụ trình diễn nhanh, tổng hợp báo cáo tuần 08 và đồng bộ mã nguồn lên GitHub.
+## V. KẾ HOẠCH THỰC HIỆN TRONG TUẦN TIẾP THEO
+- Thay thế các chỉ số minh họa bằng công thức chấm điểm tin cậy xAI thực tế 4 tiêu chí và đồng bộ trực tiếp kỹ năng sống xuống các dự án đang bảo vệ.
+- Phát triển cơ chế nhận diện phiên bản runtime thực tế và để Local LLM tự tổng hợp luật kiểm toán mã nguồn riêng cho từng bài báo CTI.
