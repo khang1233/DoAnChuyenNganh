@@ -218,16 +218,18 @@ Toàn bộ quá trình chạy tự động 50 bản tin với mô hình `qwen3:8
 ## Tuần 8: Từ 30/11/2026 đến 06/12/2026
 
 ### 1. Mục tiêu trọng tâm của tuần
-- Hoàn thiện bộ chấm điểm xAI theo tiêu chí thực tế và đồng bộ kỹ năng trực tiếp sang các dự án đang bảo vệ khi có bài báo CTI mới.
+- Hoàn thiện bộ chấm điểm xAI theo 4 tiêu chí thực tế và đồng bộ live `SKILL.md` trực tiếp sang các dự án đang bảo vệ ngay khi có bài báo CTI hoàn tất.
 - Phát triển bộ nhận diện phiên bản runtime cùng gói phụ thuộc thực tế để phân cấp cảnh báo 2 mức vàng và đỏ chính xác theo phiên bản.
-- Tái cấu trúc giao diện Dashboard theo đúng luồng vận hành, bổ sung tùy chọn cửa sổ quét theo số tháng tùy chỉnh, kiểm thử nghiệm thu toàn hệ thống và cập nhật báo cáo lên GitHub.
+- Nâng cấp cơ chế tổng hợp luật kiểm toán mã nguồn trực tiếp từ Local LLM lưu tại bảng `learned_skill_rules`, loại bỏ hoàn toàn khuôn mã mẫu tĩnh khỏi `SKILL.md`.
+- Thực nghiệm đối chứng trực tiếp giữa bản chưa gắn kỹ năng `testCTI_before` và bản đã đồng bộ `testCTI_after1`, hoàn thiện kiểm thử nghiệm thu và cập nhật báo cáo lên GitHub.
 
 ### 2. Phân công nhiệm vụ và tiến độ thực hiện chi tiết
-- **Trần Minh Khang**: hoàn thiện tính điểm tin cậy thực tế 4 tiêu chí trong `cti_core/skill_bundle_packager.py`, xuất `references/xai_audit_trail.json` cùng `references/trust_score_breakdown.json`; xây dựng hàm `extract_project_runtime_versions` và `evaluate_article_stack_match` phân cấp tô màu vàng cho trùng stack chung và tô màu đỏ cho trùng chính xác phiên bản.
-- **Nguyễn Phi Phúc**: hoàn thiện cơ chế đồng bộ live `sync_skills_to_registered_projects` trong `apply_to_project.py`, khắc phục lỗi quét lịch sử 1 năm bị thiếu dữ liệu bằng lấy mẫu cân bằng theo tháng trong `cti_crawler_service.py`, bổ sung tùy chọn cửa sổ `history_months` từ 1 đến 60 tháng và mở rộng bộ kiểm thử `src/security/test_agentic_pipeline.py` lên 18 ca đỗ 100%.
-- **Nguyễn Nhật Lâm**: sắp xếp lại giao diện `cti_core/live_dashboard_app.py` về 6 mục chính theo trình tự cùng menu Công cụ, xóa bỏ các biểu ngữ và nút hàng đợi trùng lặp, gom thao tác Bảo trì CSDL, dọn sạch tệp sinh lúc chạy khỏi Git, lập báo cáo tuần 07 cùng tuần 08 và đẩy mã nguồn lên GitHub.
+- **Trần Minh Khang**: hoàn thiện tính điểm tin cậy 4 tiêu chí định lượng trong `cti_core/skill_bundle_packager.py`, xuất `references/xai_audit_trail.json` cùng `references/trust_score_breakdown.json`; xây dựng hàm `extract_project_runtime_versions` và `evaluate_article_stack_match`; triển khai bảng SQLite `learned_skill_rules` cùng hàm sinh và phân tích luật JSON trong `cti_core/dynamic_skill_knowledge.py` để loại bỏ khuôn mã tĩnh khỏi `SKILL.md`.
+- **Nguyễn Phi Phúc**: hoàn thiện cơ chế đồng bộ live `sync_skills_to_registered_projects` trong `apply_to_project.py`, khắc phục thu thập lịch sử 1 năm bằng lấy mẫu cân bằng theo tháng trong `cti_core/cti_crawler_service.py`, bổ sung cửa sổ tùy chỉnh `history_months` từ 1 đến 60 tháng, tối ưu tốc độ hàng đợi trong `cti_core/live_dashboard_app.py` và mở rộng bộ kiểm thử `src/security/test_agentic_pipeline.py` lên 20 ca đỗ 100%.
+- **Nguyễn Nhật Lâm**: sắp xếp giao diện `cti_core/live_dashboard_app.py` về 6 mục chính theo trình tự cùng menu Công cụ, tinh gọn quy trình thiết lập về 5 bước đồng bộ live, thực hiện thực nghiệm đối chứng `testCTI_before` và `testCTI_after1` kèm tái cấu trúc và chạy 4 bộ kiểm thử đa vector, lập báo cáo tuần 07 và tuần 08 sang Markdown, Word và PDF rồi đẩy lên GitHub.
 
 ### 3. Kết quả nghiệm thu tuần 08
-- Kiểm thử tự động `pytest` đạt **18 / 18 ca**, kiểm tra `py_compile` và `node --check` trên toàn bộ mã nguồn Python và JavaScript giao diện đều thoát mã 0.
+- Kiểm thử tự động `pytest` đạt **20 / 20 ca**, kiểm tra `python -m py_compile` và `node --check` trên toàn bộ mã nguồn Python và JavaScript giao diện đều thoát mã 0.
+- Thực nghiệm đối chứng `testCTI_after1` phát hiện thêm 4 lỗ hổng sâu gồm Path Traversal xóa tệp HTML tại `db.js`, Command Injection dùng `shell=True` tại `sync.py`, PRNG yếu và lộ token văn bản rõ so với bản `testCTI_before`, đồng thời đạt 4 / 4 bộ kiểm thử sau tái cấu trúc gồm `node --check` 10 tệp Backend 0 lỗi, Node.js Security Suite 7 / 7 ca, Python Security Suite 3 / 3 ca và build Frontend Vite 1.858 mô-đun 0 lỗi.
 - Chỉ số thực nghiệm trên 50 bản tin CTI duy trì mức Precision 98,44%, Recall 90,49%, F1-Score 94,30%, tỷ lệ bịa đặt 0,00% và dẫn chứng nguyên văn 100,00%.
 - Hạn chế còn lại: hệ thống mới đồng bộ kỹ năng phòng thủ ở máy cục bộ chứ chưa tự động mở Pull Request lên kho lưu trữ từ xa, và tốc độ xử lý bài báo dài phụ thuộc dung lượng VRAM của thiết bị trạm.

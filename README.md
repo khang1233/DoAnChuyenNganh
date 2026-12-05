@@ -123,6 +123,7 @@ defense_skills/<skill-name>/
 Toàn bộ tài liệu chi tiết của đồ án được tổ chức gọn gàng trong thư mục [docs/](docs/):
 - **Báo cáo thực nghiệm 50 bài CTI (Word)**: [docs/BAO_CAO_THUC_NGHIEM_50_BAI_CTI.docx](docs/BAO_CAO_THUC_NGHIEM_50_BAI_CTI.docx)
 - **Báo cáo thực nghiệm 50 bài CTI (Markdown)**: [docs/BAO_CAO_THUC_NGHIEM_50_BAI_CTI.md](docs/BAO_CAO_THUC_NGHIEM_50_BAI_CTI.md)
+- **Báo cáo tiến độ Tuần 08 (PDF nộp bài)**: [docs/BAO_CAO_TIEN_DO_TUAN_08.pdf](docs/BAO_CAO_TIEN_DO_TUAN_08.pdf)
 - **Báo cáo tiến độ Tuần 08 (Word)**: [docs/BAO_CAO_TIEN_DO_TUAN_08.docx](docs/BAO_CAO_TIEN_DO_TUAN_08.docx)
 - **Báo cáo tiến độ Tuần 08 (Markdown)**: [docs/BAO_CAO_TIEN_DO_TUAN_08.md](docs/BAO_CAO_TIEN_DO_TUAN_08.md)
 - **Báo cáo tiến độ Tuần 07 (Word)**: [docs/BAO_CAO_TIEN_DO_TUAN_07.docx](docs/BAO_CAO_TIEN_DO_TUAN_07.docx)
@@ -131,6 +132,7 @@ Toàn bộ tài liệu chi tiết của đồ án được tổ chức gọn gà
 - **Báo cáo tiến độ Tuần 06 (Markdown)**: [docs/BAO_CAO_TIEN_DO_TUAN_06.md](docs/BAO_CAO_TIEN_DO_TUAN_06.md)
 - **Báo cáo tiến độ Tuần 05 (Word)**: [docs/BAO_CAO_TIEN_DO_TUAN_05.docx](docs/BAO_CAO_TIEN_DO_TUAN_05.docx)
 - **Báo cáo tiến độ Tuần 05 (Markdown)**: [docs/BAO_CAO_TIEN_DO_TUAN_05.md](docs/BAO_CAO_TIEN_DO_TUAN_05.md)
+- **Báo cáo tiến độ Tuần 04 (Word)**: [docs/BAO_CAO_TIEN_DO_TUAN_04.docx](docs/BAO_CAO_TIEN_DO_TUAN_04.docx)
 - **Báo cáo tiến độ tổng hợp các tuần**: [docs/BAO_CAO_TIEN_DO_TUAN.md](docs/BAO_CAO_TIEN_DO_TUAN.md)
 - **Hướng dẫn sử dụng và kiểm thử (Word)**: [docs/HUONG_DAN_SU_DUNG_VA_KIEM_THU.docx](docs/HUONG_DAN_SU_DUNG_VA_KIEM_THU.docx)
 - **Hướng dẫn sử dụng và kiểm thử (Markdown)**: [docs/HUONG_DAN_SU_DUNG_VA_KIEM_THU.md](docs/HUONG_DAN_SU_DUNG_VA_KIEM_THU.md)
