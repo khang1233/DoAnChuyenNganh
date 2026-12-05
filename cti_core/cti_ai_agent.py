@@ -248,25 +248,25 @@ class MultiProviderLLMBrain:
 
     @staticmethod
     def _local_deterministic_cti_brain(system_prompt: str, user_prompt: str) -> str:
-        """Bộ suy luận chuyên gia Local (Offline Rule-Engine) dự phòng khi daemon Ollama đang khởi động."""
+        """Bộ suy luận chuyên gia Local (Offline Agentic Brain) dự phòng khi daemon Ollama đang khởi động."""
         up_low = user_prompt.lower()
-        if "số liệu hợp nhất từ 5 nguồn" in up_low:
+        if "số liệu hợp nhất" in up_low:
             return (
-                "• [Phân tách Ngữ cảnh IP1 vs IP2]: Local AI Agent kết hợp dữ liệu thực nghiệm từ VirusTotal, AbuseIPDB và Shodan để tách biệt "
-                "nhóm IP1 (Hạ tầng C2/Scanner của kẻ tấn công có nhiều engine cảnh báo và mở cổng nguy hiểm -> Điểm hợp nhất > 80 -> Đưa vào danh sách Chặn & Sinh quy tắc đa tầng) "
-                "khỏi nhóm IP2 (Máy chủ nạn nhân, DNS công cộng 8.8.8.8/1.1.1.1 hoặc VPN dùng chung có Điểm <= 80 -> Được bảo vệ tuyệt đối, tránh chặn nhầm gây sập mạng)."
+                "• [Phân tách Ngữ cảnh IP1 vs IP2]: Local AI Agent đối chiếu 5 nguồn tình báo (VirusTotal, AbuseIPDB, AlienVault OTX, GreyNoise, Shodan) "
+                "để tách nhóm độc hại (Fusion Score > 80 -> nạp vào references/c2_ip_indicators.txt & scripts/verify_threat.py) "
+                "khỏi hạ tầng sạch như 8.8.8.8 / 1.1.1.1 / VPN dùng chung (Score <= 80 -> Fail-Closed Whitelist, tuyệt đối không chặn nhầm)."
             )
-        if "danh sách ioc (" in up_low:
+        if "danh sách ioc" in up_low:
             return (
-                "• [1. Ngữ cảnh Tấn công]: Phát hiện các chỉ số IOC nguồn (IP1/C2/CVE) đang rà quét và khai thác lỗ hổng dịch vụ mạng nhắm vào hạ tầng mục tiêu (IP2).\n"
-                "• [2. Chống Chặn Mù Quáng]: Bắt buộc bóc tách cả IP1 lẫn IP2 để đối chiếu ngữ cảnh, tuyệt đối không chặn toàn bộ IP trong bài báo nhằm bảo vệ DNS/VPN hợp pháp.\n"
-                "• [3. Kế hoạch OpenClaw Tool-Calling]: Kích hoạt tuần tự Tool 3 (VirusTotal), Tool 4 (AbuseIPDB), Shodan InternetDB để lọc IOC có Score > 80 và tổng hợp quy tắc phòng thủ 5 lớp."
+                "• [1. Ngữ cảnh Tấn công]: Trích xuất đầy đủ IP/Domain C2, CVE và mã băm (SHA256/MD5) kèm câu văn gốc đối chứng.\n"
+                "• [2. Chống Chặn Mù Quáng]: Bắt buộc kiểm tra Fail-Closed Whitelist trước khi nạp IOC vào gói Kỹ năng Tác tử, bảo vệ DNS/CDN hợp pháp.\n"
+                "• [3. Kế hoạch Đóng gói Agentic Skill]: Chấm điểm hợp nhất 5 nguồn -> kiểm thử AST scripts/verify_threat.py & verify_exploit.py -> xuất SKILL.md kèm xAI."
             )
         return (
-            "Local AI Agent đã đối chiếu lịch sử chiến dịch tấn công và nhận thấy kẻ tấn công liên tục xoay vòng địa chỉ IP (Fast-Flux/VPN). "
-            "Do đó, ngoài việc chặn IP C2 qua giao thức OpenC2/Firewall, hệ thống tự động đề xuất phương pháp phòng thủ đa tầng theo MITRE D3FEND: "
-            "(1) Luật IPS Suricata bắt mẫu gói tin khai thác sâu (DPI), (2) Luật WAF ModSecurity vá ảo (Virtual Patching) lỗ hổng CVE, "
-            "(3) Luật hành vi Sigma/Wazuh SIEM và (4) Script săn tìm & cô lập tiến trình C2 trên Endpoint."
+            "Local AI Agent đã đối chiếu lịch sử chiến dịch tấn công và nhận thấy kẻ tấn công liên tục xoay vòng hạ tầng (Fast-Flux/VPN). "
+            "Do đó, thay vì phụ thuộc rule tĩnh rời rạc, hệ thống đóng gói Agentic Defense Skill theo chuẩn MITRE D3FEND: "
+            "(1) Đặc tả SOP SKILL.md gắn kèm mã nguồn nhạy cảm, (2) Công cụ rà quét Fail-Closed scripts/verify_threat.py, "
+            "(3) Probe kiểm thử khai thác chủ động scripts/verify_exploit.py qua WAF L7 Proxy (:8766), và (4) Mẫu refactor code an toàn examples/."
         )
 
     def ask_llm(self, system_prompt: str, user_prompt: str, temperature: float = 0.2) -> Dict[str, str]:

@@ -91,3 +91,7 @@ install.ps1
 !cti_core/cti_local_firewall_rules.sqlite
 !*.html
 cti_core/last_active_project.json
+
+# 9. Runtime-generated defense artifacts (recreated automatically at startup)
+cti_core/live_defense_system/
+cti_core/outputs_all_tools/

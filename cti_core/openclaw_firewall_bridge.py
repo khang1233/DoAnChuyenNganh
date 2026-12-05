@@ -1069,6 +1069,7 @@ def build_master_defense_matrix_from_db(db_path: Path, scope: str = "SCOPE_ALL")
             "xai_audit": None,
             "target_scopes": {},
             "total_articles": 0,
+            "completed_articles": 0,
             "total_iocs": 0,
             "malicious_ips": 0,
             "malicious_domains": 0,
@@ -1082,6 +1083,7 @@ def build_master_defense_matrix_from_db(db_path: Path, scope: str = "SCOPE_ALL")
             "FROM ioc_knowledge_base ORDER BY is_malicious DESC, reputation_score DESC, rowid DESC"
         ).fetchall()]
         art_count = conn.execute("SELECT count(*) FROM articles_archive").fetchone()[0]
+        completed_count = conn.execute("SELECT count(*) FROM articles_archive WHERE status = 'completed'").fetchone()[0]
 
     mal_ips = [r["ioc_value"] for r in rows if r["ioc_type"] == "IP" and r["is_malicious"]]
     all_ips = [r["ioc_value"] for r in rows if r["ioc_type"] == "IP"]
@@ -1140,13 +1142,13 @@ def build_master_defense_matrix_from_db(db_path: Path, scope: str = "SCOPE_ALL")
         f"    • Danh sách đại diện: {', '.join(mal_ips[:8])}...",
         "",
         "[2] ĐỐI SÁCH TÊN MIỀN & GIAO THỨC (T1583.001 - Fast-Flux Domains):",
-        f"    • Kỹ thuật MITRE D3FEND: [D3-DNSA] DNS Sinkhole & [D3-TLSI] TLS SNI Inspection",
-        f"    • Quy mô bảo vệ: Chặn phân giải DNS nội bộ và bắt trường TLS SNI của {len(mal_doms)} tên miền độc hại qua Suricata IPS.",
+        f"    • Kỹ thuật MITRE D3FEND: [D3-DNSA] DNS Sinkhole & Fail-Closed IOC Filtering",
+        f"    • Quy mô bảo vệ: Chặn phân giải tên miền độc hại & đối soát {len(mal_doms)} domain qua scripts/verify_threat.py.",
         f"    • Danh sách đại diện: {', '.join(mal_doms[:6])}...",
         "",
         "[3] ĐỐI SÁCH TẦNG ỨNG DỤNG WEB/API (T1190 - Exploit Public-Facing Application):",
-        f"    • Kỹ thuật MITRE D3FEND: [D3-VPM] Vulnerability Virtual Patching (Vá ảo ModSecurity)",
-        f"    • Quy mô bảo vệ: Sinh các bộ quy tắc SecRule chuyên sâu cho {len(cves)} lỗ hổng CVE phổ biến nhất (Metabase, ONLYOFFICE, ProFTPD, Citrix NetScaler, LiteSpeed, WooCommerce).",
+        f"    • Kỹ thuật MITRE D3FEND: [D3-VPM] Virtual Patching & Agentic Code Remediation (SKILL.md + examples/)",
+        f"    • Quy mô bảo vệ: Đóng gói đặc tả vá lỗi mã nguồn và probe kiểm chứng scripts/verify_exploit.py cho {len(cves)} lỗ hổng CVE (Metabase, ONLYOFFICE, ProFTPD, Citrix NetScaler, LiteSpeed, WooCommerce).",
         f"    • Bảo vệ trước các kỹ thuật: Path Traversal, Command Injection, SQLi, Buffer Overflow, Authentication Bypass.",
         "",
         "[4] ĐỐI SÁCH MÃ ĐỘC & TIẾN TRÌNH MÁY TRẠM (T1204 / T1059 - Execution & Payloads):",
@@ -1492,6 +1494,7 @@ Write-Host "[HOAN TAT] He thong da quet sach cac socket ket noi toi cum C2." -Fo
         "xai_audit": xai_audit,
         "target_scopes": TARGET_SCOPES,
         "total_articles": art_count,
+        "completed_articles": completed_count,
         "total_iocs": len(rows),
         "malicious_ips": len(mal_ips),
         "malicious_domains": len(mal_doms),

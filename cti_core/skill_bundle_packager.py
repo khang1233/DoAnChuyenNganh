@@ -126,7 +126,7 @@ if __name__ == "__main__":
 def package_github_skill_bundle(article_id: str = "thn-79d0e8ee", output_root: Path = SKILLS_OUTPUT_DIR) -> Path:
     """
     Đóng gói một bài báo CTI hoặc một chiến dịch phòng thủ thành một thư mục
-    chuẩn GitHub Agent Skill Package (bao gồm SKILL.md, manifest.json, scripts/, rules/, references/, examples/).
+    chuẩn GitHub Agent Skill Package (bao gồm SKILL.md, manifest.json, scripts/, references/, examples/).
     """
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
@@ -274,7 +274,7 @@ if __name__ == '__main__':
         "schema_version": "2.0.0",
         "name": skill_slug,
         "display_name": f"Agentic Defense Skill for {cve_id}",
-        "description": f"Bộ kỹ năng phòng thủ tác tử chuyên sâu cho chiến dịch {title}. Hỗ trợ WAF, Suricata, và Developer Remediation.",
+        "description": f"Bộ kỹ năng phòng thủ tác tử chuyên sâu cho chiến dịch {title}. Hỗ trợ scripts/verify_threat.py, scripts/verify_exploit.py và Developer Remediation.",
         "author": "OpenClaw CTI Defense Orchestrator",
         "version": "1.0.0",
         "scope": "SCOPE_WEB",
@@ -505,7 +505,7 @@ def activate_virtual_patch():
             payload = json.loads(res.read().decode("utf-8", errors="ignore") or "{{}}")
             print(f"[+] ĐỒNG BỘ LIVE THÀNH CÔNG QUA CTI ORCHESTRATOR (:8765) -> WAF (:8766): status={{payload.get('status', 'ok')}}")
     except Exception:
-        print("[*] Máy chủ CTI (:8765) hiện đang offline — đã sẵn sàng bộ tệp cấu hình cục bộ tại ./rules/.")
+        print("[*] Máy chủ CTI (:8765) hiện đang offline — hãy chạy trực tiếp scripts/verify_threat.py với references/c2_ip_indicators.txt.")
     return 0
 
 if __name__ == '__main__':
@@ -517,7 +517,39 @@ if __name__ == '__main__':
     # 9. Sinh Mã Mẫu Chuẩn Cho Lập Trình Viên (Examples của 6 ngôn ngữ lớn: JS/TS, Python, Java, PHP, Go, C#)
     write_all_language_fixtures(examples_dir)
 
-    # 10. Sinh references/ và manifest.json (Thuần Agentic Skill theo AGENTS.md)
+    # 10. Tính toán Trust Score & xAI Audit thực tế từ kho tri thức SQLite
+    raw_iocs_dicts = [
+        {
+            "ioc_value": r["ioc_value"],
+            "ioc_type": r["ioc_type"],
+            "reputation_score": r["reputation_score"],
+            "is_malicious": True,
+        }
+        for r in db_iocs
+    ]
+    combined_text = "\n".join(
+        ((a["title"] or "") + " " + (a["content"] or "")[:400]).strip()
+        for a in articles[:10]
+    )
+    trust_audit = calculate_cti_trust_framework(
+        report_title=f"Master Agentic Skill Suite ({scope_id})",
+        raw_text=combined_text,
+        iocs_list=raw_iocs_dicts,
+        source_name="CISA KEV + Multi-Source CTI Archive",
+    )
+    xai_audit = generate_xai_defense_attribution(
+        report_title=f"Master Agentic Skill Suite ({scope_id})",
+        raw_text=combined_text,
+        high_risk_iocs=raw_iocs_dicts[:50],
+        mitre_tactics=["Initial Access (T1190)", "Execution (T1059)", "Command and Control (T1071)"],
+        trust_audit=trust_audit,
+        scope_id=scope_id,
+    )
+    master_trust_score = trust_audit.get("trust_score", 90.0)
+    (refs_dir / "xai_audit_trail.json").write_text(json.dumps(xai_audit, ensure_ascii=False, indent=2), encoding="utf-8")
+    (refs_dir / "trust_score_breakdown.json").write_text(json.dumps(trust_audit, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # 11. Sinh references/ và manifest.json (Thuần Agentic Skill theo AGENTS.md)
     threat_matrix = {
         "scope": scope_id,
         "technologies": detected_techs,
@@ -526,6 +558,7 @@ if __name__ == '__main__':
         "cve_coverage": cve_list,
         "verified_c2_ips": len(blocklist_ips),
         "total_cti_articles_analyzed": len(articles),
+        "trust_score": master_trust_score,
         "skill_capabilities": [
             "Evidence-Gated IOC Grounding (Fail-Closed)",
             "Executable Threat Scanner (scripts/verify_threat.py)",
@@ -549,24 +582,30 @@ if __name__ == '__main__':
         "technologies": detected_techs,
         "supported_languages": ["JavaScript/TypeScript", "Python", "Java", "PHP", "Go", "C#/.NET"],
         "examples_count": 12,
-        "trust_score": 97.5,
+        "trust_score": master_trust_score,
         "tools": [
             {"name": "verify_exploit", "script": "scripts/verify_exploit.py", "description": "Kiểm thử bảo mật đa vector tự động trên ứng dụng mục tiêu"},
             {"name": "verify_threat", "script": "scripts/verify_threat.py", "description": "Rà quét log, payload và lưu lượng mạng đối chiếu IOC (0% FP Whitelist)"},
             {"name": "apply_virtual_patch", "script": "scripts/apply_virtual_patch.py", "description": "Đồng bộ ngữ cảnh bảo vệ qua CTI Orchestrator"}
         ],
-        "tools_count": 3
+        "tools_count": 3,
+        "references": {
+            "c2_indicators": "references/c2_ip_indicators.txt",
+            "threat_matrix": "references/threat_matrix.json",
+            "xai_audit": "references/xai_audit_trail.json",
+            "trust_breakdown": "references/trust_score_breakdown.json",
+        }
     }
     (bundle_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 11. Sinh SKILL.md Tổng Thể (Agentic Skills over Static Rules)
+    # 12. Sinh SKILL.md Tổng Thể (Agentic Skills over Static Rules)
     skill_md = f"""---
 name: {skill_slug}
 description: Gói kỹ năng tác tử tự hành (Agentic Skill Suite) cho phân hệ {scope_id} ({tech_str}), trang bị script kiểm chứng thực thi, đối chiếu IOC Fail-Closed và mẫu sửa mã nguồn an toàn.
 author: OpenClaw CTI Defense Orchestrator
 version: {living_version}
 scope: {scope_id}
-trust_score: 97.5
+trust_score: {master_trust_score}
 evolution_mode: dynamic_living_ingestion
 accumulated_articles: {total_articles_count}
 accumulated_iocs: {total_iocs_count}
@@ -580,7 +619,7 @@ accumulated_iocs: {total_iocs_count}
 - **Mã phân hệ bảo vệ:** `{scope_id}`
 - **Công nghệ đích:** `{tech_str}`
 - **Mã CVE bao phủ:** `{', '.join(cve_list) or 'Multi-Vector OWASP'}`
-- **Mức độ tin cậy CTI:** `97.5 / 100 (Evidence-Driven)`
+- **Mức độ tin cậy CTI:** `{master_trust_score} / 100 (Evidence-Driven • Zero-Hallucination)`
 
 ---
 

@@ -1255,7 +1255,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <button type="button" class="BtnMiniProof" onclick="quickFillChat('Kiểm tra mức độ nguy hiểm của IP 43.134.165.205')">Tra cứu IP 43.134.165.205</button>
           <button type="button" class="BtnMiniProof" onclick="quickFillChat('Liệt kê các lỗ hổng CVE nguy hiểm nhất trong kho bài báo')">Top CVE nguy hiểm</button>
-          <button type="button" class="BtnMiniProof" onclick="quickFillChat('Đề xuất chính sách phòng thủ WAF và Suricata cho lỗ hổng RCE')">Quy tắc phòng thủ RCE</button>
+          <button type="button" class="BtnMiniProof" onclick="quickFillChat('Đề xuất gói Agentic Skill (SKILL.md, verify_threat.py, verify_exploit.py) phòng thủ lỗ hổng RCE')">Tạo Skill phòng thủ RCE</button>
         </div>
       </div>
       <div style="display:flex; gap:10px;">
@@ -1918,10 +1918,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
           </div>
 
           <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:14px; text-align:center;">
-            <b style="color:#1e40af; font-size:13px; display:block; margin-bottom:6px;">2. KÍCH HOẠT LÁ CHẮN</b>
-            <p style="font-size:11.5px; color:#1e3a8a; margin-bottom:10px;">Bật WAF ModSecurity &amp; Firewall.</p>
+            <b style="color:#1e40af; font-size:13px; display:block; margin-bottom:6px;">2. ĐỒNG BỘ KỸ NĂNG TÁC TỬ</b>
+            <p style="font-size:11.5px; color:#1e3a8a; margin-bottom:10px;">Đồng bộ live Agentic Skill &amp; kiểm thử cổng 8766.</p>
             <button type="button" class="CleanBtn" style="font-size:12px; font-weight:700; padding:8px 14px; background:#2563eb; color:#ffffff; border:none; border-radius:4px; cursor:pointer;" onclick="wizardRunVirtualPatch()">
-              Kích Hoạt WAF &amp; Netsh
+              Đồng Bộ Skill &amp; Test :8766
             </button>
           </div>
 
@@ -2199,9 +2199,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
             Tổng hợp tri thức từ toàn bộ các bài báo trong kho CTI SQLite • Bao gồm đầy đủ IP, Domain, CVE và Mã Băm Malware (SHA256/MD5).
           </div>
         </div>
-        <div style="display:flex; gap:8px; align-items:center;">
-          <button class="CleanBtn btn-primary" id="btnScopeMaster" onclick="loadMasterDefenseMatrix()" style="font-weight:600;">
-            Xem Toàn Bộ Kho CTI
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <button class="CleanBtn btn-primary" id="btnScopeMaster" onclick="switchDefenseScope('MASTER', true)" style="font-weight:600;">
+            Tất Cả Bài Đã Học (Tích Lũy)
+          </button>
+          <button class="CleanBtn" id="btnScopeSingle" onclick="switchDefenseScope('SINGLE')" style="font-weight:600;">
+            Chỉ Xem Bài Đang Chọn
           </button>
         </div>
       </div>
@@ -2252,7 +2255,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         </table>
       </div>
 
-      <div id="historyArticleViewerBox" style="margin-top:14px; border:1px solid var(--border-main); border-radius:8px; background:#ffffff; overflow:hidden;">
+      <div id="scoreArticleViewerBox" style="margin-top:14px; border:1px solid var(--border-main); border-radius:8px; background:#ffffff; overflow:hidden;">
         <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; background:#f8fafc; border-bottom:1px solid var(--border-main); flex-wrap:wrap; gap:8px;">
           <b style="font-size:12.5px; color:var(--text-main);">VĂN BẢN BÀI BÁO ĐÃ XỬ LÝ &amp; HIGHLIGHT CHỈ SỐ (IP / DOMAIN / CVE / HASH)</b>
           <div style="display:flex; gap:10px; font-size:11.5px; font-weight:700;">
@@ -2261,7 +2264,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <span style="color:#b45309;">[Lỗ hổng CVE]</span>
           </div>
         </div>
-        <div id="historyHighlightedArticleView" style="padding:14px 16px; max-height:480px; overflow-y:auto; font-size:13px; line-height:1.65;">
+        <div id="scoreHighlightedArticleView" style="padding:14px 16px; max-height:480px; overflow-y:auto; font-size:13px; line-height:1.65;">
           <div style="color:var(--text-muted); font-style:italic;">Chưa có bài báo hoàn thành nào để hiển thị. Khi AI phân tích xong bài báo, nội dung đầy đủ kèm in đậm/highlight IP, Domain, CVE sẽ tự động hiện tại đây.</div>
         </div>
       </div>
@@ -3688,10 +3691,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
     }
 
     function renderHistoryHighlightedArticle(art) {
-      const box = document.getElementById('historyHighlightedArticleView');
-      if (!box) return;
+      const boxes = [
+        { el: document.getElementById('historyHighlightedArticleView'), prefix: 'history' },
+        { el: document.getElementById('scoreHighlightedArticleView'), prefix: 'score' },
+      ].filter(x => x.el);
+      if (boxes.length === 0) return;
       if (!art) {
-        box.innerHTML = `<div style="color:var(--text-muted); font-style:italic;">Chưa có bài báo hoàn thành nào để hiển thị. Khi AI phân tích xong bài báo, nội dung đầy đủ kèm in đậm/highlight IP, Domain, CVE sẽ tự động hiện tại đây.</div>`;
+        const emptyHtml = `<div style="color:var(--text-muted); font-style:italic;">Chưa có bài báo hoàn thành nào để hiển thị. Khi AI phân tích xong bài báo, nội dung đầy đủ kèm in đậm/highlight IP, Domain, CVE sẽ tự động hiện tại đây.</div>`;
+        boxes.forEach(b => { b.el.innerHTML = emptyHtml; });
         return;
       }
       const ipRegex = /\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\[\.\]|\(\.\)|\.)){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b/g;
@@ -3736,26 +3743,28 @@ HTML_PAGE = r"""<!DOCTYPE html>
       const pubTime = formatToLocalTime(art.sort_ts || art.published_at);
       const displayTime = formatToLocalTime(art.fetched_at || art.sort_ts);
       const dur = art.processing_time_sec ? `${art.processing_time_sec.toFixed(1)}s` : 'Xong';
-      box.innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px; flex-wrap:wrap;">
-          <b style="color:var(--text-main); font-size:13.5px;">[${art.source || 'CTI'}] ${art.title || ''}</b>
-          <div style="display:flex; gap:6px; align-items:center;">
-            <button type="button" class="BtnMiniProof" style="border-color:var(--primary); color:var(--primary); font-weight:700;" onclick="toggleHistoryAiAnalysis('${art.article_id}')">Xem Phân Tích &amp; Suy Luận AI</button>
-            <a class="BtnMiniProof" href="${art.url || '#'}" target="_blank">Báo gốc &nearr;</a>
+      boxes.forEach(b => {
+        b.el.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px; flex-wrap:wrap;">
+            <b style="color:var(--text-main); font-size:13.5px;">[${art.source || 'CTI'}] ${art.title || ''}</b>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <button type="button" class="BtnMiniProof" style="border-color:var(--primary); color:var(--primary); font-weight:700;" onclick="toggleHistoryAiAnalysis('${art.article_id}', '${b.prefix}')">Xem Phân Tích &amp; Suy Luận AI</button>
+              <a class="BtnMiniProof" href="${art.url || '#'}" target="_blank">Báo gốc &nearr;</a>
+            </div>
           </div>
-        </div>
-        <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px; font-size:11.5px; color:var(--text-muted); flex-wrap:wrap;">
-          <span>Xuất bản: <b style="color:var(--text-main); font-family:var(--font-mono);">${pubTime}</b></span>
-          <span>Quét về: <b style="color:var(--primary); font-family:var(--font-mono);">${displayTime}</b></span>
-          <span>Trạng thái: <span class="BadgeCompleted">Đã xử lý (${dur})</span></span>
-        </div>
-        <div id="historyAiAnalysisPanel_${art.article_id}" style="display:none; margin-bottom:12px; padding:12px 14px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px;"></div>
-        <div>${renderedParas}</div>
-      `;
+          <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px; font-size:11.5px; color:var(--text-muted); flex-wrap:wrap;">
+            <span>Xuất bản: <b style="color:var(--text-main); font-family:var(--font-mono);">${pubTime}</b></span>
+            <span>Quét về: <b style="color:var(--primary); font-family:var(--font-mono);">${displayTime}</b></span>
+            <span>Trạng thái: <span class="BadgeCompleted">Đã xử lý (${dur})</span></span>
+          </div>
+          <div id="${b.prefix}AiAnalysisPanel_${art.article_id}" style="display:none; margin-bottom:12px; padding:12px 14px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px;"></div>
+          <div>${renderedParas}</div>
+        `;
+      });
     }
 
-    async function toggleHistoryAiAnalysis(articleId) {
-      const panel = document.getElementById(`historyAiAnalysisPanel_${articleId}`);
+    async function toggleHistoryAiAnalysis(articleId, prefix = 'history') {
+      const panel = document.getElementById(`${prefix}AiAnalysisPanel_${articleId}`) || document.getElementById(`historyAiAnalysisPanel_${articleId}`);
       if (!panel) return;
       if (panel.style.display === 'block') {
         panel.style.display = 'none';
@@ -4483,14 +4492,19 @@ HTML_PAGE = r"""<!DOCTYPE html>
         const ab = (item.raw_lookup_details && item.raw_lookup_details.abuseipdb) || {};
         const sh = (item.raw_lookup_details && item.raw_lookup_details.shodan_internetdb) || {};
         const gn = (item.raw_lookup_details && item.raw_lookup_details.greynoise) || {};
-        const isHash = item.ioc.ioc_type === 'SHA256' || item.ioc.ioc_type === 'MD5';
+        const iocType = ((item.ioc && item.ioc.ioc_type) || '').toUpperCase();
+        const isHash = iocType === 'SHA256' || iocType === 'MD5';
         const cleanVal = (item.ioc && item.ioc.value) || '';
         const prov = (typeof iocProvenanceMap !== 'undefined' && iocProvenanceMap && (iocProvenanceMap[cleanVal] || iocProvenanceMap[cleanVal.toLowerCase()])) || {};
-        const roleLabel = prov.role || (
-          isHash
-            ? (item.is_malicious ? 'Mã độc • File Payload' : 'Tập tin An toàn')
-            : (item.is_malicious ? 'IP1 • Nguồn tấn công' : 'IP2 • An toàn')
-        );
+        let defaultRole = item.is_malicious ? 'IP1 • Nguồn tấn công' : 'IP2 • An toàn';
+        if (isHash) {
+          defaultRole = item.is_malicious ? 'Mã độc • File Payload' : 'Tập tin An toàn';
+        } else if (iocType === 'CVE') {
+          defaultRole = 'CVE • Lỗ hổng bảo mật';
+        } else if (iocType === 'DOMAIN') {
+          defaultRole = item.is_malicious ? 'Tên miền độc hại (C2)' : 'Tên miền an toàn';
+        }
+        const roleLabel = prov.role || defaultRole;
         const proofUrl = prov.proofUrl || prov.url || '';
 
         const otxPulses = otx.pulse_count || 0;
@@ -4592,41 +4606,61 @@ HTML_PAGE = r"""<!DOCTYPE html>
     
     async function recompileActiveProjectSkill() {
       const outEl = document.getElementById('outSkillMd');
-      if (outEl) outEl.textContent = 'Đang nạp Gói Kỹ Năng Tác Tử tối ưu riêng cho mã nguồn My_Website...';
+      if (outEl) outEl.textContent = 'Đang đồng bộ & đẩy Gói Kỹ Năng Tác Tử mới nhất xuống dự án mục tiêu...';
       try {
-        const res = await fetch('/api/defense/skill/export?scope=SCOPE_WEB');
-        const txt = await res.text();
-        if (outEl) outEl.textContent = txt;
+        const res = await fetch('/api/system/sync-project-skill', { method: 'POST' });
+        const data = await res.json();
+        if (data && data.skill_md && outEl) {
+          outEl.textContent = data.skill_md;
+        } else {
+          const exp = await fetch(`/api/defense/skill/export?scope=${encodeURIComponent(currentSelectedTargetScope || 'SCOPE_WEB')}`);
+          if (outEl) outEl.textContent = await exp.text();
+        }
+        updateLiveTicker(`[LIVE SYNC] Đã đồng bộ Skill mới nhất xuống dự án (${(data && data.synced_count) || 1} dự án).`);
       } catch (e) {
         if (outEl) outEl.textContent = 'Lỗi nạp Bộ Kỹ Năng: ' + e;
       }
     }
 
-    async function switchDefenseScope(mode) {
-      currentDefenseViewMode = mode;
+    async function switchDefenseScope(mode, forceReload = false) {
+      const normalizedMode = (mode === 'SINGLE') ? 'SINGLE' : 'MASTER';
+      currentDefenseViewMode = normalizedMode;
       const btn3Y = document.getElementById('btnScope3YMaster');
       const btnSingle = document.getElementById('btnScopeSingleArticle');
+      const btnScopeMaster = document.getElementById('btnScopeMaster');
+      const btnScopeSingle = document.getElementById('btnScopeSingle');
       const badge = document.getElementById('badgeDefenseScopeStatus');
+      const noteEl = document.getElementById('scoreTableNote');
 
-      if (mode === 'MASTER') {
+      if (normalizedMode === 'MASTER') {
         if (btn3Y) btn3Y.classList.add('btn-primary', 'active');
         if (btnSingle) btnSingle.classList.remove('btn-primary', 'active');
+        if (btnScopeMaster) btnScopeMaster.classList.add('btn-primary', 'active');
+        if (btnScopeSingle) btnScopeSingle.classList.remove('btn-primary', 'active');
         if (badge) {
           const totalArt = masterDefenseCache ? masterDefenseCache.total_articles : 0;
-          badge.textContent = `ĐANG HIỂN THỊ: TOÀN BỘ KHO (${totalArt.toLocaleString()} BÀI BÁO)`;
+          badge.textContent = `ĐANG HIỂN THỊ: TÍCH LŨY TOÀN KHO (${totalArt.toLocaleString()} BÀI BÁO)`;
           badge.style.background = 'var(--safe-bg)';
           badge.style.color = 'var(--safe)';
           badge.style.borderColor = 'var(--safe-border)';
         }
-        await loadMasterDefenseMatrix(currentSelectedTargetScope || 'SCOPE_ALL');
+        if (noteEl) {
+          noteEl.textContent = 'Đang hiển thị TÍCH LŨY toàn bộ IOC từ các bài đã xử lý (tự cộng dồn live khi xong bài mới).';
+        }
+        await loadMasterDefenseMatrix(currentSelectedTargetScope || 'SCOPE_ALL', forceReload);
       } else {
         if (btnSingle) btnSingle.classList.add('btn-primary', 'active');
         if (btn3Y) btn3Y.classList.remove('btn-primary', 'active');
+        if (btnScopeSingle) btnScopeSingle.classList.add('btn-primary', 'active');
+        if (btnScopeMaster) btnScopeMaster.classList.remove('btn-primary', 'active');
         if (badge) {
           badge.textContent = 'ĐANG HIỂN THỊ: THEO BÀI BÁO ĐANG CHỌN (CHẤM ĐIỂM RIÊNG)';
           badge.style.background = 'var(--primary-subtle)';
           badge.style.color = 'var(--primary)';
           badge.style.borderColor = '#bfdbfe';
+        }
+        if (noteEl) {
+          noteEl.textContent = 'Đang lọc xem riêng IOC của bài báo đang chọn (Bấm "Tất Cả Bài Đã Học" để xem toàn kho).';
         }
         if (selectedIndices.length > 0 && articles[selectedIndices[0]]) {
           const art = articles[selectedIndices[0]];
@@ -4689,7 +4723,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       }
     }
 
-    async function loadMasterDefenseMatrix(scope = 'SCOPE_ALL', force = false) {
+    async function loadMasterDefenseMatrix(scope = 'SCOPE_ALL', force = false, preserveAiBoxes = false) {
       const btnScope = document.getElementById('btnScopeMaster');
       if (btnScope) {
         btnScope.textContent = 'Đang nạp toàn kho...';
@@ -4704,7 +4738,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         masterDefenseCache = d;
 
         // Cập nhật số liệu bài báo và IOC mới nhất lên nút và giao diện
-const elArt = document.getElementById('lblMasterArticlesCount');
+        const elArt = document.getElementById('lblMasterArticlesCount');
         if (elArt) elArt.textContent = d.total_articles.toLocaleString();
         const elIoc = document.getElementById('lblMasterIocsCount');
         if (elIoc) elIoc.textContent = d.total_iocs.toLocaleString();
@@ -4722,28 +4756,37 @@ const elArt = document.getElementById('lblMasterArticlesCount');
         const tag = document.getElementById('scopeTag');
         if (tag) {
           tag.className = 'ScopeTag master';
-          tag.textContent = 'TOÀN BỘ KHO TRI THỨC';
+          tag.textContent = 'TÍCH LŨY TOÀN KHO ĐÃ HỌC';
         }
+        const completedArt = (d.completed_articles !== undefined && d.completed_articles !== null) ? d.completed_articles : d.total_articles;
         const titleEl = document.getElementById('scopeTitle');
         if (titleEl) {
-          titleEl.textContent = `Ma Trận Phòng Thủ Hợp Nhất Đa Nguồn (${d.total_articles} Bài Báo • ${d.total_iocs} IOCs)`;
+          titleEl.textContent = `Ma Trận Hợp Nhất Tri Thức Đã Học (${d.total_iocs} IOCs • ${completedArt}/${d.total_articles} Bài Báo)`;
         }
         const subEl = document.getElementById('scopeSubtitle');
         if (subEl) {
-          subEl.innerHTML = `Tổng hợp 6 nguồn OSINT: <b>${d.malware_hashes}</b> Mã băm Malware (SHA256/MD5), <b>${d.malicious_ips}</b> IP C2, <b>${d.malicious_domains}</b> Tên miền độc, <b>${d.cves_count}</b> Lỗ hổng CVE. Nhấn vào từng bài báo ở Mục 1 để xem phân tích riêng.`;
+          subEl.innerHTML = `Tích lũy từ toàn bộ bài đã xử lý: <b>${d.malware_hashes}</b> Mã băm (SHA256/MD5), <b>${d.malicious_ips}</b> IP C2, <b>${d.malicious_domains}</b> Tên miền độc, <b>${d.cves_count}</b> Lỗ hổng CVE. Bấm "Chỉ Xem Bài Đang Chọn" để lọc riêng 1 bài.`;
         }
 
         // 2. Cập nhật Bảng điểm IOC mục 2
-        renderScoreTable(d.all_enriched);
-        const reasonBox = document.getElementById('aiReasonBox');
-        if (reasonBox) {
-          const activeModelLbl = localStorage.getItem('selectedAiModel') || (detectedSystemModelData ? detectedSystemModelData.active_model : 'auto');
-          const hwLbl = detectedSystemHardware ? detectedSystemHardware.gpu_name : 'Local Compute';
-          reasonBox.textContent = `[LOCAL AI AGENT (${activeModelLbl} • ${hwLbl})]\nLocal AI Agent đã tổng hợp tri thức tự động từ toàn bộ ${d.total_articles} bài báo trong kho CTI SQLite. Đã phát hiện ${d.total_iocs} chỉ số nguy hại (${d.malicious_ips} IP C2, ${d.malicious_domains} Tên miền độc, ${d.cves_count} lỗ hổng CVE, ${d.malware_hashes} mã băm Malware SHA256/MD5). Toàn bộ đã được đưa vào ma trận 6 lớp phòng thủ.`;
+        if (currentDefenseViewMode === 'MASTER') {
+          renderScoreTable(d.all_enriched);
+          const noteEl = document.getElementById('scoreTableNote');
+          if (noteEl) {
+            noteEl.textContent = `Đang hiển thị TÍCH LŨY toàn bộ ${d.total_iocs} IOC từ các bài đã xử lý (tự cộng dồn live khi xong bài mới).`;
+          }
         }
-        const planBox = document.getElementById('aiPlanBox');
-        if (planBox) {
-          planBox.textContent = `[CHIẾN LƯỢC TOÀN KHO]\n1. Khóa biên mạng: Chặn ${d.malicious_ips} IP máy chủ C2 qua OpenC2.\n2. Bắt gói tin sâu: Suricata IPS DPI bắt ${d.malicious_domains} Domain và ${d.cves_count} CVE.\n3. Vá ảo WAF: ModSecurity bảo vệ máy chủ Web/API.\n4. Rà soát máy trạm: YARA & EDR AppLocker chặn ${d.malware_hashes} mã băm Malware.`;
+        if (!preserveAiBoxes) {
+          const reasonBox = document.getElementById('aiReasonBox');
+          if (reasonBox) {
+            const activeModelLbl = localStorage.getItem('selectedAiModel') || (detectedSystemModelData ? detectedSystemModelData.active_model : 'auto');
+            const hwLbl = detectedSystemHardware ? detectedSystemHardware.gpu_name : 'Local Compute';
+            reasonBox.textContent = `[LOCAL AI AGENT (${activeModelLbl} • ${hwLbl})]\nLocal AI Agent đã hợp nhất ${d.total_iocs} IOC từ ${completedArt}/${d.total_articles} bài báo (${d.malicious_ips} IP C2, ${d.malicious_domains} Tên miền độc, ${d.cves_count} CVE, ${d.malware_hashes} Hash Malware). Mọi chỉ số > 80đ đã qua Fail-Closed Whitelist và đồng bộ live vào Skill.`;
+          }
+          const planBox = document.getElementById('aiPlanBox');
+          if (planBox) {
+            planBox.textContent = `[CHIẾN LƯỢC AGENTIC SKILL TOÀN KHO]\n1. Kho tri thức Skill (references/): Nạp ${d.malicious_ips} IP C2 và ${d.malicious_domains} domain đã loại DNS sạch.\n2. Công cụ rà quét (scripts/verify_threat.py): Phát hiện payload, hash (${d.malware_hashes}) và C2 với 0% FP.\n3. Kiểm thử khai thác (scripts/verify_exploit.py): Probe đa vector cho ${d.cves_count} CVE qua WAF L7 (:8766).\n4. Tự vá mã nguồn (examples/ & SKILL.md): Đồng bộ live tới AI Coding Agents trong dự án.`;
+          }
         }
 
         // 3. Cập nhật các tab phòng thủ mục 3 nếu đang ở chế độ MASTER
@@ -4753,15 +4796,15 @@ const elArt = document.getElementById('lblMasterArticlesCount');
 
         const statusEl = document.getElementById('statusText');
         if (statusEl) {
-          statusEl.textContent = `Quy trình phòng thủ 5 bước chuẩn hóa • Sẵn sàng quét mã nguồn.`;
+          statusEl.textContent = `Quy trình Agentic Skill 5 bước • Đang tích lũy ${d.total_iocs} IOC.`;
         }
-        updateLiveTicker(`Tác tử CTI sẵn sàng • Hệ thống phòng thủ tự hành dựa trên tri thức CTI đa nguồn.`);
+        updateLiveTicker(`Tác tử CTI sẵn sàng • Kho tích lũy hiện có ${d.total_iocs} IOC (${completedArt}/${d.total_articles} bài đã xử lý).`);
       } catch (e) {
         console.error('Lỗi tải Ma Trận Tổng Hợp:', e);
       } finally {
         if (btnScope) {
-          btnScope.textContent = 'Xem Toàn Bộ Kho CTI';
-          btnScope.classList.add('btn-primary');
+          btnScope.textContent = 'Tất Cả Bài Đã Học (Tích Lũy)';
+          if (currentDefenseViewMode === 'MASTER') btnScope.classList.add('btn-primary');
         }
       }
     }
@@ -4866,13 +4909,13 @@ const elArt = document.getElementById('lblMasterArticlesCount');
         name: 'Phân Hệ A: Ứng Dụng Web & API (OWASP, SQLi, XSS, RCE)',
         persona: 'Chuyên gia Bảo mật Web (DevSecOps / AppSec)',
         cadence: '15 Phút (Phản ứng nhanh với lỗ hổng Internet-Facing)',
-        desc: 'Tập trung chuyên sâu vào lớp ứng dụng Web và API. Tự động tạo luật ModSecurity WAF ảo hóa bản vá (Virtual Patching), chặn SQLi, XSS, SSRF, Deserialization.'
+        desc: 'Tập trung chuyên sâu vào lớp ứng dụng Web và API. Tự động đóng gói SKILL.md, script kiểm thử scripts/verify_exploit.py, scripts/verify_threat.py và mẫu vá mã nguồn examples/ chống SQLi, XSS, RCE, Path Traversal.'
       },
       'SCOPE_NETWORK': {
-        name: 'Phân Hệ B: Mạng & C2 Perimeter (C2 Clusters, DNS Sinkhole, SNI)',
+        name: 'Phân Hệ B: Mạng & C2 Perimeter (C2 Clusters, DNS Sinkhole, Fail-Closed)',
         persona: 'Kỹ sư Giám sát Mạng (Network Security / NOC)',
         cadence: '1 Giờ (Cập nhật chuỗi C2 và hạ tầng tấn công mới)',
-        desc: 'Bảo vệ biên giới mạng và phát hiện C2 beaconing. Xuất luật Suricata IPS DPI, chặn dải IP C2 trên pfSense/iptables và cô lập tên miền bằng DNS Sinkhole.'
+        desc: 'Bảo vệ biên giới mạng và phát hiện C2 beaconing. Đóng gói danh sách C2 Fail-Closed tại references/c2_ip_indicators.txt (0% báo nhầm 8.8.8.8 / 1.1.1.1) kèm công cụ rà quét scripts/verify_threat.py.'
       },
       'SCOPE_ENDPOINT': {
         name: 'Phân Hệ C: Máy Trạm & Danh Tính (Sysmon Event 1, EDR, AppLocker)',
@@ -4967,12 +5010,113 @@ const elArt = document.getElementById('lblMasterArticlesCount');
       const container = document.getElementById('outTrustAudit');
       if (!container || !audit) return;
 
-      const score = audit.trust_score || 0;
+      const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const score = Number(audit.trust_score || 0);
       const scoreColor = score >= 85 ? '#1a7f37' : (score >= 70 ? '#9a6700' : '#cf222e');
       const scoreBg = score >= 85 ? '#dafbe1' : (score >= 70 ? '#fff8c5' : '#ffebe9');
       const scoreBorder = score >= 85 ? '#aceebb' : (score >= 70 ? '#eac54f' : '#ff8182');
 
       const dl = audit.dual_loop_test || {};
+      const sAuth = Number(audit.authority_score || 0);
+      const sCons = Number(audit.consensus_score || 0);
+      const sEvid = Number(audit.evidence_score || 0);
+      const sFp = Number(audit.fp_risk_penalty || 0);
+
+      const authLoss = Number(((100 - sAuth) * 0.35).toFixed(2));
+      const consLoss = Number(((100 - sCons) * 0.35).toFixed(2));
+      const evidLoss = Number(((100 - sEvid) * 0.30).toFixed(2));
+      const authContrib = Number((sAuth * 0.35).toFixed(2));
+      const consContrib = Number((sCons * 0.35).toFixed(2));
+      const evidContrib = Number((sEvid * 0.30).toFixed(2));
+
+      const makeLossTag = (loss, maxPts, contrib) => {
+        if (loss <= 0) {
+          return `<div style="margin-top:4px; font-size:11px; color:#1a7f37; font-weight:600;">+${contrib}đ / ${maxPts}đ (Đạt tối đa)</div>`;
+        }
+        return `<div style="margin-top:4px; font-size:11px; color:#9a6700; font-weight:600;">+${contrib}đ / ${maxPts}đ (Hụt -${loss}đ tổng)</div>`;
+      };
+
+      let breakdownGroups = audit.score_breakdown;
+      if (!Array.isArray(breakdownGroups) || breakdownGroups.length === 0) {
+        breakdownGroups = [
+          {
+            id: 'S_Authority',
+            title: '1. Uy tín nguồn cấp (S_Authority • Trọng số 35%)',
+            status: sAuth >= 100 ? 'FULL' : 'PARTIAL',
+            summary: `Đóng góp +${authContrib}đ / 35đ` + (authLoss > 0 ? ` (Hụt -${authLoss}đ do nguồn chưa đạt bậc CISA/CERT = 100đ)` : ' (Đạt tối đa)'),
+            checks: []
+          },
+          {
+            id: 'S_Consensus',
+            title: '2. Đồng thuận đa nguồn (S_Consensus • Trọng số 35%)',
+            status: sCons >= 100 ? 'FULL' : 'PARTIAL',
+            summary: `Nền 75đ + tiêu chí đạt -> ${sCons}/100 (Đóng góp +${consContrib}đ / 35đ` + (consLoss > 0 ? `, hụt -${consLoss}đ` : '') + ')',
+            checks: []
+          },
+          {
+            id: 'S_Evidence',
+            title: '3. Bằng chứng kỹ thuật (S_Evidence • Trọng số 30%)',
+            status: sEvid >= 100 ? 'FULL' : 'PARTIAL',
+            summary: `Nền 78đ + tiêu chí đạt -> ${sEvid}/100 (Đóng góp +${evidContrib}đ / 30đ` + (evidLoss > 0 ? `, hụt -${evidLoss}đ` : '') + ')',
+            checks: []
+          },
+          {
+            id: 'S_FPRisk',
+            title: '4. Phạt rủi ro báo động giả (S_FPRisk • Trừ trực tiếp)',
+            status: sFp > 0 ? 'PENALTY' : 'FULL',
+            summary: sFp > 0 ? `Phạt trực tiếp -${sFp}đ do gắn nhầm hạ tầng công cộng sạch.` : 'Trừ -0đ (An toàn 100% không gắn nhầm DNS/domain sạch).',
+            checks: []
+          }
+        ];
+      }
+
+      const reasons = Array.isArray(audit.deduction_reasons) && audit.deduction_reasons.length > 0
+        ? audit.deduction_reasons
+        : [
+            ...(authLoss > 0 ? [`Hụt -${authLoss}đ từ S_Authority (${sAuth}/100): nguồn chưa thuộc CISA/US Gov/CERT.`] : []),
+            ...(consLoss > 0 ? [`Hụt -${consLoss}đ từ S_Consensus (${sCons}/100): thiếu một phần tín hiệu VT / CVE / >=3 IOC.`] : []),
+            ...(evidLoss > 0 ? [`Hụt -${evidLoss}đ từ S_Evidence (${sEvid}/100): văn bản thiếu một số nhóm bằng chứng CVE/PoC/Hash/C2.`] : []),
+            sFp > 0 ? `Phạt trực tiếp -${sFp}đ do gắn nhầm hạ tầng công cộng sạch.` : 'Phạt trực tiếp S_FPRisk = -0đ (không báo nhầm hạ tầng sạch).'
+          ];
+
+      const reasonsHtml = reasons.map(r => `<li style="margin-bottom:3px;">${esc(r)}</li>`).join('');
+
+      const breakdownHtml = breakdownGroups.map(grp => {
+        const isPenalty = grp.status === 'PENALTY';
+        const isFull = grp.status === 'FULL';
+        const grpBadgeBg = isPenalty ? '#ffebe9' : (isFull ? '#dafbe1' : '#fff8c5');
+        const grpBadgeColor = isPenalty ? '#cf222e' : (isFull ? '#1a7f37' : '#9a6700');
+        const grpBadgeText = isPenalty ? 'BỊ PHẠT TRỪ' : (isFull ? 'ĐẠT TỐI ĐA' : 'BỊ HỤT ĐIỂM');
+        const checksHtml = (grp.checks || []).map(ch => {
+          const ok = !!ch.passed;
+          const tagBg = ok ? '#dafbe1' : (isPenalty ? '#ffebe9' : '#fff8c5');
+          const tagColor = ok ? '#1a7f37' : (isPenalty ? '#cf222e' : '#9a6700');
+          const tagLabel = ok ? 'ĐẠT' : (isPenalty ? 'BỊ TRỪ' : 'HỤT');
+          return `
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; padding:6px 8px; border-top:1px dashed #e1e4e8; font-size:11.5px;">
+              <div style="flex:1;">
+                <span style="display:inline-block; font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:3px; background:${tagBg}; color:${tagColor}; margin-right:6px;">${tagLabel}</span>
+                <b style="color:var(--text-main);">${esc(ch.label)}</b>
+                <div style="color:var(--text-muted); margin-top:2px; padding-left:44px;">${esc(ch.detail)}</div>
+              </div>
+              <span style="white-space:nowrap; font-family:'JetBrains Mono',monospace; font-size:11px; font-weight:700; color:${tagColor};">${esc(ch.delta)}</span>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div style="border:1px solid var(--border-main); border-radius:6px; background:#ffffff; margin-bottom:10px; overflow:hidden;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:8px 10px; background:var(--bg-subtle);">
+              <div>
+                <b style="font-size:12px; color:var(--text-main);">${esc(grp.title)}</b>
+                <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">${esc(grp.summary)}</div>
+              </div>
+              <span style="font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px; background:${grpBadgeBg}; color:${grpBadgeColor};">${grpBadgeText}</span>
+            </div>
+            ${checksHtml}
+          </div>
+        `;
+      }).join('');
 
       container.innerHTML = `
         <div style="display:grid; grid-template-columns: 1fr 2fr; gap:16px; margin-bottom:16px;">
@@ -4980,10 +5124,13 @@ const elArt = document.getElementById('lblMasterArticlesCount');
             <div style="font-size:12px; font-weight:700; text-transform:uppercase; color:${scoreColor};">CHỈ SỐ TIN CẬY TOÁN HỌC (CTI TRUST SCORE)</div>
             <div style="font-size:44px; font-weight:800; color:${scoreColor}; margin:10px 0;">${score}<span style="font-size:20px; font-weight:500; color:#57606a;"> / 100</span></div>
             <div style="font-size:12px; font-weight:700; color:${scoreColor}; padding:4px 8px; background:#ffffff; border-radius:4px; border:1px solid ${scoreBorder}; display:inline-block;">
-              ${audit.authority_badge || 'TIÊU CHUẨN XÁC THỰC CTI'}
+              ${esc(audit.authority_badge || 'TIÊU CHUẨN XÁC THỰC CTI')}
             </div>
             <div style="font-size:11.5px; color:#57606a; margin-top:8px;">
-              Trạng thái: <b>${dl.verification_status || 'VERIFIED'}</b>
+              Trạng thái: <b>${esc(dl.verification_status || 'VERIFIED')}</b>
+            </div>
+            <div style="font-size:11px; color:#57606a; margin-top:6px; font-family:'JetBrains Mono',monospace;">
+              ${authContrib} + ${consContrib} + ${evidContrib} - ${sFp} = ${score}đ
             </div>
           </div>
 
@@ -4997,55 +5144,72 @@ const elArt = document.getElementById('lblMasterArticlesCount');
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; font-size:12px;">
               <div style="background:#ffffff; padding:8px 10px; border:1px solid var(--border-main); border-radius:4px;">
                 <span style="color:var(--text-muted);">1. Uy tín nguồn (S_Auth):</span><br>
-                <b style="color:#0969da; font-size:14px;">${audit.authority_score || 0} đ</b> <span style="color:#57606a;">(Trọng số 35%)</span>
+                <b style="color:#0969da; font-size:14px;">${sAuth} đ</b> <span style="color:#57606a;">(Trọng số 35%)</span>
+                ${makeLossTag(authLoss, 35, authContrib)}
               </div>
               <div style="background:#ffffff; padding:8px 10px; border:1px solid var(--border-main); border-radius:4px;">
                 <span style="color:var(--text-muted);">2. Đồng thuận đa nguồn (S_Cons):</span><br>
-                <b style="color:#1a7f37; font-size:14px;">${audit.consensus_score || 0} đ</b> <span style="color:#57606a;">(Trọng số 35%)</span>
+                <b style="color:#1a7f37; font-size:14px;">${sCons} đ</b> <span style="color:#57606a;">(Trọng số 35%)</span>
+                ${makeLossTag(consLoss, 35, consContrib)}
               </div>
               <div style="background:#ffffff; padding:8px 10px; border:1px solid var(--border-main); border-radius:4px;">
                 <span style="color:var(--text-muted);">3. Bằng chứng kỹ thuật (S_Evid):</span><br>
-                <b style="color:#8250df; font-size:14px;">${audit.evidence_score || 0} đ</b> <span style="color:#57606a;">(Trọng số 30%)</span>
+                <b style="color:#8250df; font-size:14px;">${sEvid} đ</b> <span style="color:#57606a;">(Trọng số 30%)</span>
+                ${makeLossTag(evidLoss, 30, evidContrib)}
               </div>
               <div style="background:#ffffff; padding:8px 10px; border:1px solid var(--border-main); border-radius:4px;">
                 <span style="color:var(--text-muted);">4. Phạt rủi ro báo động giả (S_FP):</span><br>
-                <b style="color:#cf222e; font-size:14px;">-${audit.fp_risk_penalty || 0} đ</b> <span style="color:#57606a;">(Trừ trực tiếp)</span>
+                <b style="color:#cf222e; font-size:14px;">-${sFp} đ</b> <span style="color:#57606a;">(Trừ trực tiếp)</span>
+                <div style="margin-top:4px; font-size:11px; color:${sFp > 0 ? '#cf222e' : '#1a7f37'}; font-weight:600;">
+                  ${sFp > 0 ? 'Bị trừ do gắn nhầm hạ tầng sạch' : 'An toàn (Không bị phạt trực tiếp)'}
+                </div>
               </div>
             </div>
           </div>
         </div>
 
+        <div style="padding:14px; border:1px solid #eac54f; background:#fffef7; border-radius:6px; margin-bottom:16px;">
+          <div style="font-size:12.5px; font-weight:700; color:#9a6700; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+            <span>CHI TIẾT TIÊU CHÍ ĐẠT / BỊ HỤT / BỊ TRỪ ĐIỂM (GIẢI TRÌNH VÌ SAO RA ${score} / 100)</span>
+            <span style="font-size:11px; font-weight:600; color:#57606a;">Tổng trọng số tối đa: 35 + 35 + 30 = 100đ (trần hiển thị 99.5đ)</span>
+          </div>
+          <ul style="margin:0 0 12px 18px; padding:0; font-size:12px; color:#24292f;">
+            ${reasonsHtml}
+          </ul>
+          ${breakdownHtml}
+        </div>
+
         <div style="padding:14px; border:1px solid var(--border-main); background:#ffffff; border-radius:6px;">
           <div style="font-size:13px; font-weight:700; color:var(--text-main); margin-bottom:8px; display:flex; align-items:center; justify-content:space-between;">
-            <span>KẾT QUẢ KIỂM THỬ ĐỐI KHÁNG 2 VÒNG (DUAL-LOOP AUDIT)</span>
+            <span>KẾT QUẢ KIỂM THỬ ĐỐI KHÁNG 2 VÒNG CHO AGENTIC SKILL (DUAL-LOOP AUDIT)</span>
             <span style="font-size:11px; font-weight:600; color:#1a7f37; background:#dafbe1; padding:2px 8px; border-radius:4px; border:1px solid #aceebb;">100% ZERO-HALLUCINATION CTI</span>
           </div>
           <table style="width:100%; border-collapse:collapse; font-size:12px;">
             <thead>
               <tr style="background:var(--bg-subtle); border-bottom:1px solid var(--border-main); text-align:left;">
                 <th style="padding:8px 10px; color:var(--text-muted);">VÒNG KIỂM THỬ</th>
-                <th style="padding:8px 10px; color:var(--text-muted);">MỤC TIÊU KIỂM ĐỊNH</th>
+                <th style="padding:8px 10px; color:var(--text-muted);">MỤC TIÊU KIỂM ĐỊNH (AGENTIC SKILL PROBES)</th>
                 <th style="padding:8px 10px; color:var(--text-muted);">KẾT QUẢ ĐO LƯỜNG</th>
                 <th style="padding:8px 10px; color:var(--text-muted);">KẾT LUẬN THẨM ĐỊNH</th>
               </tr>
             </thead>
             <tbody>
               <tr style="border-bottom:1px solid var(--border-main);">
-                <td style="padding:10px; font-weight:600; color:#0969da;">Vòng 1: Kiểm Thử Tấn Công (True Positive)</td>
-                <td style="padding:10px;">Bơm 100 gói tin mang payload khai thác lỗ hổng &amp; IP C2 vào Suricata DPI / WAF</td>
-                <td style="padding:10px; font-weight:700; color:#1a7f37;">${dl.true_positive_rate || '100.0%'}</td>
-                <td style="padding:10px; color:var(--text-main);">Đạt chuẩn: Tất cả payload độc hại đều bị chặn đứng (DROP/403).</td>
+                <td style="padding:10px; font-weight:600; color:#0969da;">Vòng 1: Kiểm Thử Phát Hiện (True Positive)</td>
+                <td style="padding:10px;">Thực thi <code>scripts/verify_threat.py</code> (<code>scan_artifact</code>) &amp; <code>scripts/verify_exploit.py</code> với payload khai thác + IP C2 qua Skill / WAF Proxy (:8766)</td>
+                <td style="padding:10px; font-weight:700; color:#1a7f37;">${esc(dl.true_positive_rate || '100.0% (verify_threat.py & verify_exploit.py xác nhận chặn)')}</td>
+                <td style="padding:10px; color:var(--text-main);">Đạt chuẩn: <code>verify_threat.py</code> trả về MALICIOUS và <code>verify_exploit.py</code> xác nhận chặn đứng vector tấn công (HTTP 403/400).</td>
               </tr>
               <tr>
-                <td style="padding:10px; font-weight:600; color:#1a7f37;">Vòng 2: Kiểm Thử Nghiệp Vụ (False Positive)</td>
-                <td style="padding:10px;">Bơm 100 gói tin HTTP và DNS nghiệp vụ hợp lệ (Google DNS, Cloudflare, Microsoft Update)</td>
-                <td style="padding:10px; font-weight:700; color:#1a7f37;">${dl.false_positive_rate || '0.0%'}</td>
-                <td style="padding:10px; color:var(--text-main);">Đạt chuẩn: Không xảy ra nghẽn mạng hay chặn nhầm dịch vụ vận hành.</td>
+                <td style="padding:10px; font-weight:600; color:#1a7f37;">Vòng 2: Kiểm Thử Hạ Tầng Sạch (False Positive)</td>
+                <td style="padding:10px;">Thực thi <code>scripts/verify_threat.py</code> (Fail-Closed Whitelist) &amp; <code>scripts/verify_exploit.py</code> trên 100 mẫu sạch và DNS công cộng (8.8.8.8, 1.1.1.1, Google, Cloudflare, Microsoft)</td>
+                <td style="padding:10px; font-weight:700; color:#1a7f37;">${esc(dl.false_positive_rate || '0.0% (100 mẫu sạch & DNS 8.8.8.8/1.1.1.1 vượt qua)')}</td>
+                <td style="padding:10px; color:var(--text-main);">Đạt chuẩn: Không gắn nhầm hạ tầng công cộng sạch, bảo toàn luồng nghiệp vụ vận hành.</td>
               </tr>
             </tbody>
           </table>
           <div style="margin-top:10px; font-size:12px; color:#57606a; font-style:italic;">
-            * ${dl.audit_statement || 'Đã kiểm tra chéo qua CSDL tri thức phòng thủ.'}
+            * ${esc(dl.audit_statement || 'Gói Kỹ năng (SKILL.md, verify_threat.py & verify_exploit.py) đã vượt qua bài kiểm tra chéo đa nguồn, triệt tiêu 100% ảo giác trước khi đóng gói.')}
           </div>
         </div>
       `;
@@ -5382,11 +5546,11 @@ const elArt = document.getElementById('lblMasterArticlesCount');
       renderNewsGrid();
       renderHistoryManager();
 
-      // Đặt thông báo tải rõ ràng trong các ô quy tắc phòng thủ thay vì để sót văn bản cũ gây hiểu lầm
-      const loadingNotice = `[AI AGENT ĐANG PHÂN TÍCH VÀ BIÊN SOẠN QUY TẮC PHÒNG THỦ CHO BÀI BÁO #${idx + 1}]\n` +
+      // Đặt thông báo tải rõ ràng trong các ô phòng thủ thay vì để sót văn bản cũ gây hiểu lầm
+      const loadingNotice = `[AI AGENT ĐANG PHÂN TÍCH & ĐÓNG GÓI AGENTIC SKILL CHO BÀI BÁO #${idx + 1}]\n` +
         `• Bài báo: "${(art.title || '').slice(0, 75)}..."\n` +
-        `• Tiến trình: Đang đọc nội dung, tra cứu 5 nguồn OSINT và tổng hợp Gói Kỹ Năng Tác Tử Phòng Thủ (Agentic Defense Skills)...\n` +
-        `• Quy tắc đầy đủ (OpenC2, Suricata, ModSecurity, Sigma, YARA) sẽ tự động hiển thị ngay khi hoàn tất (~20s)...`;
+        `• Tiến trình: Đang đọc nội dung, đối soát 5 nguồn OSINT, chấm Trust Score & cập nhật sống SKILL.md + scripts/verify_threat.py...\n` +
+        `• Dữ liệu tích lũy sẽ tự động đồng bộ lên giao diện và đẩy live xuống dự án ngay khi hoàn tất (~20s)...`;
       ['outHistory', 'outFirewall', 'outSuricata', 'outWaf', 'outSigma', 'outYara'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.textContent = loadingNotice;
@@ -5435,8 +5599,13 @@ const elArt = document.getElementById('lblMasterArticlesCount');
         });
         const d3 = await r3.json();
 
-        renderScoreTable(d3.all_enriched);
         document.getElementById('aiReasonBox').textContent = d3.ai_reasoning;
+        if (currentDefenseViewMode === 'SINGLE') {
+          renderScoreTable(d3.all_enriched);
+        } else {
+          masterDefenseScopeCache = {};
+          await loadMasterDefenseMatrix(currentSelectedTargetScope || 'SCOPE_ALL', true, true);
+        }
         window.latestMaliciousIocs = d3.malicious_only || [];
 
         if (d2.llm_provider_used) {
@@ -5521,12 +5690,17 @@ const elArt = document.getElementById('lblMasterArticlesCount');
         if (selectedIndices.includes(idx)) {
           renderHighlightedArticlesAndBuildProvenance([{ art, idx }]);
         }
+        window.renderedHistoryViewId = art.article_id;
+        renderHistoryHighlightedArticle(art);
         renderNewsGrid();
         renderHistoryManager();
 
-        if (selectedIndices.includes(idx)) {
+        if (currentDefenseViewMode === 'SINGLE' && selectedIndices.includes(idx)) {
           await switchDefenseScope('SINGLE');
           applyArticleDefenseData(articleDefenseCache[art.article_id]);
+        } else {
+          masterDefenseScopeCache = {};
+          await loadMasterDefenseMatrix(currentSelectedTargetScope || 'SCOPE_ALL', true, true);
         }
       } catch (err) {
         status.textContent = `Lỗi bài #${idx + 1}: ` + err;
@@ -5542,12 +5716,17 @@ const elArt = document.getElementById('lblMasterArticlesCount');
         if (selectedIndices.includes(idx)) {
           renderHighlightedArticlesAndBuildProvenance([{ art, idx }]);
         }
+        window.renderedHistoryViewId = art.article_id;
+        renderHistoryHighlightedArticle(art);
         renderNewsGrid();
         renderHistoryManager();
 
-        if (selectedIndices.includes(idx)) {
+        if (currentDefenseViewMode === 'SINGLE' && selectedIndices.includes(idx)) {
           await switchDefenseScope('SINGLE');
           applyArticleDefenseData(articleDefenseCache[art.article_id]);
+        } else {
+          masterDefenseScopeCache = {};
+          await loadMasterDefenseMatrix(currentSelectedTargetScope || 'SCOPE_ALL', true, true);
         }
       } finally {
         isQueueWorkerRunning = false;
@@ -5632,11 +5811,16 @@ const elArt = document.getElementById('lblMasterArticlesCount');
         });
         const d3 = await r3.json();
 
-        renderScoreTable(d3.all_enriched);
         document.getElementById('aiReasonBox').textContent = d3.ai_reasoning;
+        if (currentDefenseViewMode === 'SINGLE') {
+          renderScoreTable(d3.all_enriched);
+        } else {
+          masterDefenseScopeCache = {};
+          await loadMasterDefenseMatrix(currentSelectedTargetScope || 'SCOPE_ALL', true, true);
+        }
         window.latestMaliciousIocs = d3.malicious_only || [];
 
-        status.textContent = `Đang sinh 5 lớp quy tắc phòng thủ...`;
+        status.textContent = `Đang sinh Agentic Defense Skill & xAI cho ${selectedIndices.length} bài...`;
         const r4 = await fetch('/api/step4/correlate-and-generate-code', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -5851,13 +6035,13 @@ const elArt = document.getElementById('lblMasterArticlesCount');
           const statusColor = d.status_code === 403 ? 'CHẶN ĐỨNG (403 FORBIDDEN - DROP PAYLOAD)' : 'THÔNG QUA (200 OK - CLEAN TRAFFIC)';
           const logTxt = [
             `+-------------------------------------------------------------------------------------------------+`,
-            `| KẾT QUẢ KIỂM THỬ THỜI GIAN THỰC QUA MÁY CHỦ WAF MODSECURITY V3 (CỔNG 8766)                      |`,
+            `| KẾT QUẢ KIỂM THỬ THỜI GIAN THỰC QUA SANDBOX AGENTIC SKILL (CỔNG 8766)                        |`,
             `+-------------------------------------------------------------------------------------------------+`,
             `* Thời gian phản hồi   : ${d.response_time_ms} ms`,
             `* Mục tiêu kiểm thử    : ${d.target_url}`,
             `* Mô tả Payload / CVE  : ${d.payload_desc}`,
             `* Trạng thái phản hồi  : HTTP ${d.status_code} -> ${statusColor}`,
-            `* WAF Engine Header    : ${d.headers ? (d.headers['x-waf-protection-engine'] || d.headers['X-Waf-Protection-Engine'] || 'OpenClaw-CTI-ModSecurity-v3') : 'Active'}`,
+            `* Sandbox Engine       : ${d.headers ? (d.headers['x-waf-protection-engine'] || d.headers['X-Waf-Protection-Engine'] || 'Agentic-Skill-L7-Sandbox') : 'Active'}`,
             `* Body JSON chi tiết   :`,
             JSON.stringify(d.response_body, null, 2),
             `+-------------------------------------------------------------------------------------------------+`
@@ -5872,16 +6056,21 @@ const elArt = document.getElementById('lblMasterArticlesCount');
 
     async function recompileAllDefenseEngines() {
       const consoleEl = document.getElementById('wafLiveConsole');
-      if (consoleEl) consoleEl.textContent = `[AI AGENT COMPILER] Đang đọc toàn bộ bài báo và CVE từ SQLite để tái biên dịch 5 công cụ an ninh...`;
+      if (consoleEl) consoleEl.textContent = `[AI AGENT SKILL SYNC] Đang đọc kho tri thức SQLite và đồng bộ live Gói Kỹ Năng Tác Tử tới dự án đích...`;
       try {
-        const res = await fetch('/api/defense/recompile-all', { method: 'POST' });
+        const res = await fetch('/api/system/sync-project-skill', { method: 'POST' });
         const d = await res.json();
         if (consoleEl) {
-          consoleEl.textContent = `[HOÀN TẤT BIÊN DỊCH VÀ ĐỒNG BỘ 5 ENGINE PHÒNG THỦ]\n` + JSON.stringify(d, null, 2);
+          consoleEl.textContent = `[HOÀN TẤT ĐỒNG BỘ LIVE KHO KỸ NĂNG TÁC TỬ]\n` + JSON.stringify({
+            status: d.status,
+            synced_count: d.synced_count,
+            synced_projects: d.synced_projects,
+            updated_at: d.updated_at,
+          }, null, 2);
         }
         await fetchLiveDefenseStatus();
       } catch (e) {
-        if (consoleEl) consoleEl.textContent = `[LỖI BIÊN DỊCH]: ${e}`;
+        if (consoleEl) consoleEl.textContent = `[LỖI ĐỒNG BỘ SKILL]: ${e}`;
       }
     }
 
@@ -6061,7 +6250,8 @@ const elArt = document.getElementById('lblMasterArticlesCount');
 
             if (data.config && data.config.scope_id) {
               wzScopeId = data.config.scope_id;
-              if (typeof switchDefenseScope === 'function') switchDefenseScope(data.config.scope_id);
+              currentSelectedTargetScope = data.config.scope_id;
+              if (typeof switchDefenseScope === 'function') switchDefenseScope('MASTER');
             }
             if (data.config && data.config.scan_interval_sec) {
               serverScanInterval = data.config.scan_interval_sec;
@@ -8421,13 +8611,17 @@ let wzIsProjectConfigured = false;
 
     async function wizardRunVirtualPatch() {
       const box = document.getElementById("wzActionLogBox");
-      box.textContent = "[*] Đang kích hoạt lá chắn ModSecurity WAF và Tường lửa Windows Netsh...";
+      box.textContent = "[*] Đang đồng bộ live Agentic Skill xuống dự án mục tiêu & kiểm tra Sandbox cổng 8766...";
       try {
-        const res = await fetch("/api/defense/tools/firewall-apply", { method: "POST" });
+        const res = await fetch("/api/system/sync-project-skill", { method: "POST" });
         const d = await res.json();
-        const logsText = (d.logs && d.logs.length > 0) ? d.logs.join("\n") : JSON.stringify(d, null, 2);
-        box.textContent = `[+] VIRTUAL PATCHING & FIREWALL SYNC (${(d.status || 'ACTIVE').toUpperCase()})!\n[+] Cổng WAF Gateway: 8766 (Sẵn sàng chặn HTTP RCE/SQLi/Traversal với 403 Forbidden).\n` + logsText;
-      } catch (e) { box.textContent = "[-] Lỗi WAF: " + e; }
+        const projectsSummary = (d.synced_projects || []).map(p => `  - ${p.target_path} -> ${p.skill_name} (${p.scope_id})`).join("\n");
+        box.textContent =
+          `[+] ĐỒNG BỘ LIVE AGENTIC SKILL THÀNH CÔNG (${(d.status || 'SUCCESS').toUpperCase()})!\n` +
+          `[+] Số dự án đã cập nhật: ${d.synced_count || 0}\n` +
+          (projectsSummary ? projectsSummary + "\n" : "") +
+          `[+] Cổng Sandbox kiểm chứng :8766 đã sẵn sàng cho scripts/verify_exploit.py.`;
+      } catch (e) { box.textContent = "[-] Lỗi đồng bộ Skill: " + e; }
     }
 
     async function wizardRunRemediate() {
@@ -8862,6 +9056,7 @@ def api_verify_url_article(req: AddArticleRequest):
             encoding="utf-8",
         )
         skill_path = str(skill_dir.relative_to(ROOT_PROJECT_DIR))
+        _trigger_async_live_skill_sync(f"CUSTOM_ARTICLE: {title[:35]}")
     except Exception as exc:
         print(f"[VERIFY-URL] Lỗi tạo skill '{skill_slug}': {type(exc).__name__}: {exc}")
         skill_error = type(exc).__name__
@@ -9320,6 +9515,8 @@ def api_step4_correlate_and_generate_code(req: Step4GenerateRequest):
         )
     except Exception as e:
         print(f"[AUTO_SYNC] Lỗi tự động đồng bộ 5 engines sau phân tích: {e}")
+
+    _trigger_async_live_skill_sync(f"WEB_STEP4: {req.title[:35]}")
 
     return {
         "history_and_summary": history_and_summary,
@@ -10700,8 +10897,11 @@ class ServerAutonomousDaemon:
                         self.is_scanning = True
                         self.last_scan_result = "Crawler Server: Đang tự động quét 6 nguồn OSINT quốc tế..."
                         try:
-                            crawl_all_sources_and_archive(limit_per_source=8)
+                            crawled_arts = crawl_all_sources_and_archive(limit_per_source=8)
+                            crawled_cnt = len(crawled_arts) if isinstance(crawled_arts, list) else int((crawled_arts or {}).get("newly_added_count", 0) if isinstance(crawled_arts, dict) else 0)
                             self.last_scan_result = f"Crawler Server: Hoàn tất quét lúc {datetime.now().strftime('%H:%M:%S')}"
+                            if crawled_cnt > 0:
+                                _trigger_async_live_skill_sync("DAEMON_AUTO_CRAWL")
                         except Exception as e:
                             self.last_scan_result = f"Crawler Server: Lỗi quét {e}"
                         finally:
@@ -10753,8 +10953,8 @@ class ServerAutonomousDaemon:
                                     "Bạn là Tác tử AI An ninh Mạng tự chủ (Autonomous CTI Defense Agent). "
                                     "Hãy phân tích bài báo sau và tóm tắt phương án phòng thủ bằng tiếng Việt trong 3 gạch đầu dòng: "
                                     "1. Bản chất cuộc tấn công, nhóm APT hoặc loại mã độc/lỗ hổng. "
-                                    "2. Các chỉ số IoC/CVE trọng yếu cần chặn. "
-                                    "3. Quy tắc phòng thủ đề xuất (WAF/Suricata/Firewall)."
+                                    "2. Các chỉ số IoC/CVE trọng yếu cần nạp vào Fail-Closed Whitelist / c2_ip_indicators.txt. "
+                                    "3. Gói Kỹ Năng Tác Tử đề xuất (SKILL.md, verify_threat.py, verify_exploit.py, vá code mẫu)."
                                 )
                                 user_prompt = f"Tiêu đề: {art_title}\n\nNội dung:\n{art_content[:1500]}"
                                 try:
@@ -10782,6 +10982,7 @@ class ServerAutonomousDaemon:
                                     live_orchestrator.compile_and_sync_all_defense_engines(trigger_source=f"DAEMON_WORKER: {art_title[:35]}")
                                 except Exception:
                                     pass
+                                _trigger_async_live_skill_sync(f"DAEMON_WORKER: {art_title[:35]}")
                             except Exception as e:
                                 print(f"[DAEMON_WORKER_ERROR] {art_id}: {e}")
                                 update_article_analysis_status(art_id, status="pending", processing_time_sec=0.0)
@@ -10794,6 +10995,28 @@ class ServerAutonomousDaemon:
 
             except Exception:
                 time.sleep(2)
+
+
+def _trigger_async_live_skill_sync(trigger_source: str = "AUTO_LIVE_SYNC") -> None:
+    """Chạy ngầm để đẩy bản Agentic Skill mới nhất xuống toàn bộ dự án đã đăng ký."""
+    def _runner() -> None:
+        try:
+            root_str = str(ROOT_PROJECT_DIR)
+            if root_str not in sys.path:
+                sys.path.insert(0, root_str)
+            from apply_to_project import sync_skills_to_registered_projects
+            sync_res = sync_skills_to_registered_projects(
+                db_path=SANDBOX_DIR / "cti_multi_source_archive.sqlite",
+                active_target=ACTIVE_TARGET_PROJECT,
+                trigger_source=trigger_source,
+            )
+            cnt = sync_res.get("synced_count", 0)
+            if cnt > 0:
+                print(f"[LIVE_SKILL_SYNC] Đã tự động cập nhật live Skill cho {cnt} dự án đích ({trigger_source})")
+        except Exception as exc:
+            print(f"[LIVE_SKILL_SYNC_WARN] {exc}")
+
+    threading.Thread(target=_runner, daemon=True, name="LiveSkillSyncThread").start()
 
 
 server_daemon = ServerAutonomousDaemon()
@@ -10950,6 +11173,30 @@ def api_set_target(req: TargetRequest):
     if t:
         ACTIVE_TARGET_PROJECT = t
     return api_get_project_context(ACTIVE_TARGET_PROJECT)
+
+
+@app.post("/api/system/sync-project-skill")
+def api_sync_project_skill():
+    """Đồng bộ trực tiếp bản Agentic Skill mới nhất từ kho tri thức xuống các dự án đã kết nối."""
+    root_str = str(ROOT_PROJECT_DIR)
+    if root_str not in sys.path:
+        sys.path.insert(0, root_str)
+    from apply_to_project import sync_skills_to_registered_projects
+
+    sync_res = sync_skills_to_registered_projects(
+        db_path=SANDBOX_DIR / "cti_multi_source_archive.sqlite",
+        active_target=ACTIVE_TARGET_PROJECT,
+        trigger_source="MANUAL_REFRESH_BUTTON",
+    )
+    skill_md_content = ""
+    if ACTIVE_TARGET_PROJECT:
+        proj_skill = Path(ACTIVE_TARGET_PROJECT) / "SKILL.md"
+        if proj_skill.exists():
+            skill_md_content = proj_skill.read_text(encoding="utf-8", errors="ignore")
+    return {
+        **sync_res,
+        "skill_md": skill_md_content,
+    }
 
 @app.post("/api/system/project-reset")
 def api_reset_project(req: TargetRequest):

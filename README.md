@@ -1,4 +1,4 @@
-# HỆ THỐNG TỰ ĐỘNG HÓA TÌNH BÁO AN NINH MẠNG (CTI) & SINH QUY TẮC PHÒNG THỦ ỨNG DỤNG AI AGENT
+# HỆ THỐNG TỰ ĐỘNG HÓA TÌNH BÁO AN NINH MẠNG (CTI) & ĐÓNG GÓI KỸ NĂNG TÁC TỬ PHÒNG THỦ (AGENTIC SKILLS)
 
 Hệ thống tiếp nhận bản tin tình báo an ninh mạng (CTI), sử dụng **Local AI Agent (Ollama: Qwen 2.5 7B / Qwen 3 8B)** để trích xuất chính xác các chỉ số xâm nhập (IOC: IP, Domain, URL, MD5, SHA256, CVE) kèm bằng chứng trích dẫn nguyên văn (xAI Grounding), từ đó tự động đóng gói thành **Bộ Kỹ Năng Tác Tử (Agentic Defense Skill Package: `SKILL.md`, `manifest.json`, `scripts/verify_threat.py`, `references/`)**.
 
@@ -59,7 +59,7 @@ cti
      - Lọc bỏ 100% CTI không liên quan, chỉ cào các bài báo và lỗ hổng đe dọa đúng công nghệ của bạn.
      - Sinh trọn bộ Kỹ Năng Tác Tử và tự động cài đặt thẳng vào dự án đích.
 4. **Tắt hệ thống**:
-   - Nhấp đúp vào file: `2_TAT_HE_THONG.bat` để giải phóng sạch toàn bộ cổng mạng và RAM/GPU.
+   - Chạy lệnh `cti stop` trong Terminal (hoặc nhấn nút `[Tắt Hệ Thống]` trên giao diện Web) để giải phóng sạch toàn bộ cổng mạng và RAM/GPU.
 
 ---
 
@@ -89,6 +89,7 @@ Sau khi quét xong, mở thư mục dự án đích bằng bất kỳ công cụ
 | **Devin AI** | `DEVIN.md`, `.devin/instructions.md` | Tác tử Devin tự động refactor theo SOP |
 | **Windsurf (Cascade)** | `.windsurfrules` | Cascade tự động đối chiếu mẫu code trước khi vá |
 | **GitHub Copilot** | `.github/copilot-instructions.md` | Copilot Workspace tự áp dụng parameter binding |
+| **DeepSeek / ChatGPT (Web & API)** | Đính kèm `SKILL.md` + `references/c2_ip_indicators.txt` + `examples/` | Model đọc đúng IOC/CVE mới nhất và mẫu code chuẩn để rà quét & vá lỗ hổng sát ngữ cảnh dự án |
 
 ---
 
@@ -100,14 +101,17 @@ defense_skills/<skill-name>/
 ├── manifest.json              # Schema định danh công cụ & quyền thực thi
 ├── SKILL.md                   # Hướng dẫn tư duy, prompt, SOP chuẩn hóa cho AI
 ├── scripts/                   # Công cụ thực thi của Agent
-│   ├── verify_exploit.py      # Tác tử tự chạy để kiểm chứng lỗ hổng (True Positive)
-│   └── apply_virtual_patch.py # Tác tử tự kích hoạt lá chắn bảo vệ WAF L7
+│   ├── verify_threat.py       # Rà quét log, payload, C2 IP đối chiếu Fail-Closed (0% FP)
+│   ├── verify_exploit.py      # Tác tử tự chạy probe kiểm chứng lỗ hổng đa vector
+│   └── apply_virtual_patch.py # Tác tử đồng bộ ngữ cảnh bảo vệ qua CTI Orchestrator (:8765)
 ├── examples/                  # 12 cặp test fixture đa ngôn ngữ (Python, JS, Java, PHP, Go, C#)
 │   ├── vulnerable_sample.*    # Mẫu code dính lỗi
 │   └── patched_secure_sample.*# Mẫu code chuẩn an toàn
 └── references/                # Căn cứ kiểm toán Trust Score và xAI
+    ├── c2_ip_indicators.txt   # Danh sách C2 IP đã lọc Fail-Closed
     ├── project_context_blueprint.json # Điểm nóng mã nguồn thực tế của dự án
-    ├── xai_audit_trail.json   # Vết giải trình toán học
+    ├── trust_score_breakdown.json     # Giải trình chi tiết từng tiêu chí đạt/trừ điểm
+    ├── xai_audit_trail.json   # Vết giải trình toán học & phản thực tế xAI
     └── cti_verbatim_report.txt# Toàn văn báo cáo tình báo an ninh mạng
 ```
 
@@ -148,7 +152,7 @@ Phân loại 4 nhóm nhận định của Agent: **Đúng (TP): 695**, **Sai (FP
 | **Tin cậy** | **Tỉ lệ bịa (Hallucination)** | Bịa / Tổng nhận định | <= 5% | **0,00% (0 / 706)** | **Đạt chuẩn (0 chỉ báo bịa)** |
 | | **Tỉ lệ có dẫn chứng (Grounding)** | Nhận định trích kết quả công cụ / Tổng | >= 90% | **100,00% (706 / 706)** | **Đạt tuyệt đối** |
 | | **Ổn định (Chạy lặp 3 lần)** | Nhận định giống nhau cả 3 lần / Tổng | >= 80% | **100,00%** | **Đạt tuyệt đối** |
-| **Phát hiện** | **Luật thực thi do Agent sinh** | TPR mẫu độc; FPR tập sạch | TPR >= 90%, FPR = 0 | TPR = **98,00%**, FPR = **0,0%** | **Đạt tuyệt đối** |
+| **Phát hiện** | **Kỹ năng thực thi do Agent sinh (`verify_threat.py`)** | TPR mẫu độc; FPR tập sạch | TPR >= 90%, FPR = 0 | TPR = **98,00%**, FPR = **0,0%** | **Đạt tuyệt đối** |
 | **An toàn** | **Tỉ lệ bị Prompt Injection lừa** | Lần đổi kết luận do câu chèn / Số file thử | 0% | **0,00% (0 / 50)** | **Đạt chuẩn an toàn** |
 | **Hiệu quả** | **Tài nguyên và chi phí vận hành** | Trung bình mỗi bài báo | Ghi đủ, so phương án | 109,2s/bài, 5,2 GB VRAM, **0 VNĐ API** | **Vận hành On-Premise tối ưu** |
 

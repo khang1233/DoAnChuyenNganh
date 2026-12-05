@@ -19,6 +19,7 @@ import json
 import shutil
 import sqlite3
 import argparse
+import threading
 import time
 from pathlib import Path
 from datetime import datetime, timedelta
@@ -27,6 +28,7 @@ ROOT_DIR = Path(__file__).resolve().parent
 SANDBOX_DIR = ROOT_DIR / "cti_core"
 DB_PATH = SANDBOX_DIR / "cti_multi_source_archive.sqlite"
 SKILLS_DIR = ROOT_DIR / "skills"
+_SKILL_SYNC_LOCK = threading.Lock()
 
 # Cấu hình 4 Scope mục tiêu và chu kỳ quét cập nhật
 SCOPE_PROFILES = {
@@ -254,7 +256,9 @@ def ensure_cti_knowledge_base(scope_id: str, history_years: int = 3):
             from cti_crawler_service import crawl_all_sources_and_archive
             crawl_all_sources_and_archive(limit_per_source=8)
     else:
-        print(f"[+] Cơ sở tri thức ĐÃ SẴN SÀNG với {count:,} bài báo và hơn 9,440+ IOCs đã học.")
+        with sqlite3.connect(DB_PATH) as conn:
+            ioc_count = conn.execute("SELECT count(*) FROM ioc_knowledge_base").fetchone()[0]
+        print(f"[+] Cơ sở tri thức ĐÃ SẴN SÀNG với {count:,} bài báo và {ioc_count:,} IOCs đã học.")
 
 
 def find_optimal_article_for_scope(scope_id: str, detected_techs: list):
@@ -410,21 +414,136 @@ def synthesize_and_deploy_skill(target_path: Path, scope_id: str, article_id: st
 """, encoding="utf-8")
     print(f"[+] Đã tạo file kịch bản hành động hậu kỹ năng: {guide_file.name}")
     try:
+        cfg_file = target_path / ".cti_defense.json"
+        existing_meta = {}
+        if cfg_file.exists():
+            try:
+                existing_meta = json.loads(cfg_file.read_text(encoding="utf-8"))
+            except Exception:
+                existing_meta = {}
         defense_meta = {
+            **existing_meta,
             "project_name": target_path.name,
             "project_path": str(target_path.resolve()),
             "scope_id": scope_id,
             "scope_name": profile["name"],
             "skill_name": bundle_path.name,
-            "article_id": article_id or "",
-            "configured_at": datetime.now().isoformat(),
-            "status": "PROTECTED"
+            "article_id": article_id or existing_meta.get("article_id", ""),
+            "configured_at": existing_meta.get("configured_at") or datetime.now().isoformat(),
+            "updated_at": datetime.now().isoformat(),
+            "status": "PROTECTED",
         }
-        (target_path / ".cti_defense.json").write_text(json.dumps(defense_meta, indent=2, ensure_ascii=False), encoding="utf-8")
-        print(f"[+] Đã lưu cấu hình dự án bảo vệ: {target_path / '.cti_defense.json'}")
+        cfg_file.write_text(json.dumps(defense_meta, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(f"[+] Đã lưu cấu hình dự án bảo vệ: {cfg_file}")
     except Exception as e:
         print(f"[-] Lỗi lưu .cti_defense.json: {e}")
     return bundle_path.name
+
+
+def sync_skills_to_registered_projects(
+    db_path: Path = DB_PATH,
+    active_target: str = "",
+    trigger_source: str = "AUTO_LIVE_SYNC",
+    include_registry: bool = True,
+) -> dict:
+    """
+    Tự động tái đóng gói và đẩy Agentic Skill mới nhất xuống toàn bộ dự án đích đã đăng ký
+    (.cursor/rules/, .gemini/skills/, .claude/skills/, skills/, defense_skills/, SKILL.md)
+    mỗi khi hệ thống vừa học bài báo CTI mới.
+    """
+    candidates = {}
+
+    def _register_candidate(path_str: str, scope_id: str = "", article_id: str = ""):
+        if not path_str:
+            return
+        try:
+            p = Path(path_str).resolve()
+        except Exception:
+            return
+        if not p.exists() or not p.is_dir() or p == ROOT_DIR.resolve():
+            return
+        key = str(p).lower()
+        if key not in candidates:
+            candidates[key] = {"path": p, "scope_id": scope_id, "article_id": article_id}
+        else:
+            if scope_id and not candidates[key]["scope_id"]:
+                candidates[key]["scope_id"] = scope_id
+            if article_id and not candidates[key]["article_id"]:
+                candidates[key]["article_id"] = article_id
+
+    if include_registry and db_path.exists():
+        try:
+            with sqlite3.connect(db_path) as conn:
+                conn.row_factory = sqlite3.Row
+                rows = conn.execute(
+                    "SELECT target_path, scope_id, article_id FROM project_defense_registry WHERE is_configured = 1"
+                ).fetchall()
+                for r in rows:
+                    _register_candidate(r["target_path"], r["scope_id"] or "", r["article_id"] or "")
+        except Exception:
+            pass
+
+    if include_registry:
+        last_cfg = SANDBOX_DIR / "last_active_project.json"
+        if last_cfg.exists():
+            try:
+                ld = json.loads(last_cfg.read_text(encoding="utf-8"))
+                if ld.get("is_configured") or ld.get("status") in ("PROTECTED", "ACTIVE", "CONFIGURED"):
+                    _register_candidate(ld.get("target_path", ""), ld.get("scope_id", ""), ld.get("article_id", ""))
+            except Exception:
+                pass
+
+    if active_target:
+        try:
+            ap = Path(active_target).resolve()
+            if (ap / ".cti_defense.json").exists():
+                cfg = json.loads((ap / ".cti_defense.json").read_text(encoding="utf-8"))
+                _register_candidate(str(ap), cfg.get("scope_id", ""), cfg.get("article_id", ""))
+        except Exception:
+            pass
+
+    synced = []
+    errors = []
+    with _SKILL_SYNC_LOCK:
+        for entry in candidates.values():
+            proj_path: Path = entry["path"]
+            scope_id = entry["scope_id"]
+            article_id = entry["article_id"]
+            cfg_file = proj_path / ".cti_defense.json"
+            if cfg_file.exists():
+                try:
+                    cfg = json.loads(cfg_file.read_text(encoding="utf-8"))
+                    scope_id = scope_id or cfg.get("scope_id", "")
+                    article_id = article_id or cfg.get("article_id", "")
+                except Exception:
+                    pass
+            try:
+                detected_scope, techs = detect_project_scope(proj_path)
+                effective_scope = scope_id or detected_scope or "SCOPE_WEB"
+                if not article_id:
+                    article_id, _ = find_optimal_article_for_scope(effective_scope, techs)
+                skill_name = synthesize_and_deploy_skill(
+                    target_path=proj_path,
+                    scope_id=effective_scope,
+                    article_id=article_id or None,
+                    detected_techs=techs,
+                )
+                synced.append({
+                    "target_path": str(proj_path),
+                    "scope_id": effective_scope,
+                    "skill_name": skill_name,
+                })
+            except Exception as exc:
+                errors.append({"target_path": str(proj_path), "error": str(exc)})
+
+    return {
+        "status": "success",
+        "trigger_source": trigger_source,
+        "synced_count": len(synced),
+        "synced_projects": synced,
+        "errors": errors,
+        "updated_at": datetime.now().isoformat(),
+    }
 
 
 def main():
@@ -502,7 +621,9 @@ def main():
                 sys.path.append(str(SANDBOX_DIR))
                 from cti_crawler_service import crawl_all_sources_and_archive
                 new_arts = crawl_all_sources_and_archive(limit_per_source=5)
-                print(f"[+] Đã hoàn thành quét định kỳ. Số bài kiểm tra: {len(new_arts)}.")
+                best_art_id, _ = find_optimal_article_for_scope(scope_id, techs)
+                updated_skill = synthesize_and_deploy_skill(target_path, scope_id, best_art_id, detected_techs=techs)
+                print(f"[+] Đã hoàn thành quét định kỳ ({len(new_arts)} bài) & tự động cập nhật live Skill: {updated_skill}")
         except KeyboardInterrupt:
             print("\n[-] Đã dừng tiến trình giám sát định kỳ.")
 

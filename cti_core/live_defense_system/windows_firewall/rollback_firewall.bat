@@ -1,3 +1,0 @@
-@echo off
-echo [CTI AGENT] Dang go bo toan bo quy tac thu nghiem CTI_BLOCK_*...
-echo [CTI AGENT] Da go bo toan bo rule thu nghiem khoi Windows Defender Firewall!

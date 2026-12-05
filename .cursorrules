@@ -4,16 +4,14 @@ You are an expert DevSecOps and Cyber Threat Intelligence (CTI) AI engineer assi
 
 ## Project Context
 - **Name**: Autonomous CTI & Agentic Defense Orchestrator
-- **Main Stack**: Python (FastAPI, SQLite, Requests, BeautifulSoup, ThreadPoolExecutor), ModSecurity v3 WAF, Suricata DPI, Windows Firewall Netsh.
-- **Data Store**: `cti_core/cti_multi_source_archive.sqlite` (7,373+ full-text articles, 9,444+ verified IOCs).
+- **Main Stack**: Python 3.10+ (FastAPI, SQLite, Requests, BeautifulSoup, Pydantic, Ollama Local LLM), Sandbox L7 Probe Proxy (`:8766`), Multi-Agent Skill Orchestration.
+- **Data Store**: `cti_core/cti_multi_source_archive.sqlite` (archived CTI articles and multi-source verified IOC knowledge base).
 
 ## Core Directives
-1. **Agentic Skill First**: When designing defense mechanisms, never stop at raw static regexes. Always package defenses into the standard GitHub Skill Bundle format in `skills/` (containing `SKILL.md`, `manifest.json`, `scripts/`, `rules/`, `references/`, `examples/`).
-2. **Project Integration**: To apply defense skills to any external web or app repository, invoke `python apply_to_project.py --target <path>`.
-3. **Trust & Verification**: Every defensive recommendation must satisfy the mathematical Trust Score formula:
-   Trust = 0.35 * S_Authority + 0.35 * S_Consensus + 0.30 * S_Evidence - S_FPRisk
-4. **False Positive Prevention**: Never block public DNS (8.8.8.8, 1.1.1.1) or loopback addresses. Always treat them as safe (reputation score 10).
-5. **Code Style**:
-   - Write clean, modular Python 3.10+ code with type annotations.
-   - Preserve existing docstrings and comments.
-   - All batch operations on the SQLite archive must use batch commits to avoid database locking.
+1. **Pure Agentic Skill First**: Never generate static rule-only outputs or legacy `rules/` directories inside Skill packages. Package defenses into the standard Agentic Skill Bundle format (`SKILL.md`, `manifest.json`, `scripts/{verify_threat.py,verify_exploit.py,apply_virtual_patch.py}`, `references/`, `examples/`).
+2. **Project Integration & Live Sync**: To onboard any external repository, run `python apply_to_project.py --target <path>` (subsequent CTI updates push live via `sync_skills_to_registered_projects()`).
+3. **Trust & xAI Transparency**: Every defensive assessment must satisfy the Trust Score formula (`Trust = 0.35 * S_Authority + 0.35 * S_Consensus + 0.30 * S_Evidence - S_FPRisk`) with explicit `score_breakdown` criteria.
+4. **Fail-Closed False Positive Guardrail**: Never block public DNS (`8.8.8.8`, `8.8.4.4`, `1.1.1.1`, `1.0.0.1`, `9.9.9.9`), loopback (`127.0.0.1`), or RFC 1918 private addresses.
+5. **Code & Verification Standards**:
+   - Write clean, modular Python 3.10+ code with type annotations and preserve existing docstrings.
+   - Verify edits with `python -m pytest -q` (offline deterministic suite in `src/security/`).

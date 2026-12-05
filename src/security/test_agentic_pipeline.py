@@ -22,7 +22,9 @@ for p in (str(CTI_CORE_DIR), str(ROOT_DIR)):
         sys.path.insert(0, p)
 
 from agent_context_orchestrator import extract_project_context
-from cti_ai_agent import AIAgentSecurityGuard
+from agentic_defense_skill_engine import calculate_cti_trust_framework, generate_xai_defense_attribution
+from apply_to_project import sync_skills_to_registered_projects
+from cti_ai_agent import AIAgentSecurityGuard, MultiProviderLLMBrain
 from cti_crawler_service import deduplicate_articles_by_event
 from skill_bundle_packager import _is_safe_blockable_c2_ip, package_master_scope_skill
 from wizard_api_service import deep_agent_codebase_scan
@@ -106,10 +108,13 @@ def test_master_skill_bundle_and_verify_threat_execution():
             "scripts/verify_threat.py",
             "scripts/apply_virtual_patch.py",
             "references/c2_ip_indicators.txt",
+            "references/xai_audit_trail.json",
+            "references/trust_score_breakdown.json",
             "examples/patched_secure_sample.py",
         ):
             assert (bundle / rel).exists(), f"Missing {rel}"
         assert not (bundle / "rules").exists(), "Must not generate static rules/ directory in pure Skill bundle"
+        assert "./rules/" not in (bundle / "scripts" / "apply_virtual_patch.py").read_text(encoding="utf-8")
 
         spec = importlib.util.spec_from_file_location("verify_threat", bundle / "scripts" / "verify_threat.py")
         mod = importlib.util.module_from_spec(spec)
@@ -120,5 +125,103 @@ def test_master_skill_bundle_and_verify_threat_execution():
 
         atk_res = mod.scan_artifact("GET /api/search?q=admin' OR 1=1-- HTTP/1.1")
         assert atk_res["detected"] is True
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_xai_trust_breakdown_and_skill_dual_loop_wording():
+    # Reproduce 83.1 scenario: OSINT source (80), 1/4 consensus (81.2), 2/4 evidence (89.0), 0 FP
+    audit = calculate_cti_trust_framework(
+        report_title="SQLi Vulnerability Advisory",
+        raw_text="A critical CVE-2026-12345 vulnerability patch was released for API handlers.",
+        iocs_list=[{"ioc_value": "45.154.255.89", "ioc_type": "IP", "is_malicious": True}],
+        source_name="OSINT General Feed",
+    )
+    assert audit["authority_score"] == 80.0
+    assert audit["consensus_score"] == 81.2
+    assert audit["evidence_score"] == 89.0
+    assert audit["fp_risk_penalty"] == 0.0
+    assert audit["trust_score"] == 83.1
+    assert len(audit["score_breakdown"]) == 4
+    assert any("80.0/100" in r for r in audit["deduction_reasons"])
+
+    # Dual-loop audit must reference Agentic Skill scripts, not legacy Suricata / Rule wording
+    dl = audit["dual_loop_test"]
+    assert "verify_threat.py" in dl["true_positive_rate"]
+    assert "verify_exploit.py" in dl["true_positive_rate"]
+    assert "suricata" not in dl["true_positive_rate"].lower()
+    assert not dl["audit_statement"].startswith("Quy tắc")
+
+    # FP penalty scenario when clean public DNS is mistakenly flagged malicious
+    fp_audit = calculate_cti_trust_framework(
+        report_title="Clean DNS test",
+        raw_text="Traffic observed to 8.8.8.8.",
+        iocs_list=[{"ioc_value": "8.8.8.8", "ioc_type": "IP", "is_malicious": True}],
+        source_name="OSINT",
+    )
+    assert fp_audit["fp_risk_penalty"] == 25.0
+    xai = generate_xai_defense_attribution(
+        report_title="Clean DNS test",
+        raw_text="Traffic observed to 8.8.8.8.",
+        high_risk_iocs=[{"ioc_value": "8.8.8.8", "ioc_type": "IP", "is_malicious": True}],
+        mitre_tactics=[],
+        trust_audit=fp_audit,
+    )
+    fp_fa = [f for f in xai["feature_attribution"] if f["feature_id"] == "F4_FP_RISK"][0]
+    assert fp_fa["score_contrib"] == -25.0
+    assert "8.8.8.8" in fp_fa["interpretation"]
+
+
+def test_deterministic_brain_pure_skill_and_prompt_routing():
+    plan_txt = MultiProviderLLMBrain._local_deterministic_cti_brain(
+        "plan",
+        "Văn bản báo cáo...\n\nDanh sách IoC bóc tách (4 chỉ số): CVE:CVE-2026-1",
+    )
+    reason_txt = MultiProviderLLMBrain._local_deterministic_cti_brain(
+        "reason",
+        "Số liệu Hợp nhất 5 Nguồn (OTX + Abuse.ch/VT + AbuseIPDB + GreyNoise + Shodan):\n- CVE...",
+    )
+    default_txt = MultiProviderLLMBrain._local_deterministic_cti_brain("other", "Tóm tắt chiến dịch")
+    assert plan_txt != reason_txt
+    for txt in (plan_txt, reason_txt, default_txt):
+        assert "suricata" not in txt.lower()
+        assert "modsecurity" not in txt.lower()
+
+
+def test_live_sync_skills_to_registered_project_preserves_config(monkeypatch):
+    import json
+    import apply_to_project
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        monkeypatch.setattr(apply_to_project, "SKILLS_DIR", tmp / "skills_out")
+        proj = tmp / "sample_web_proj"
+        proj.mkdir()
+        (proj / "app.py").write_text("from flask import Flask\napp = Flask(__name__)\n", encoding="utf-8")
+        (proj / ".cti_defense.json").write_text(
+            json.dumps({
+                "project_name": proj.name,
+                "project_path": str(proj),
+                "scope_id": "SCOPE_WEB",
+                "scan_interval_sec": 900,
+                "auto_scan_enabled": True,
+                "status": "PROTECTED",
+            }),
+            encoding="utf-8",
+        )
+        res = sync_skills_to_registered_projects(
+            db_path=tmp / "none.sqlite",
+            active_target=str(proj),
+            trigger_source="PYTEST_LIVE_SYNC",
+            include_registry=False,
+        )
+        assert res["synced_count"] == 1
+        assert (proj / "SKILL.md").exists()
+        assert (proj / ".gemini" / "skills").exists()
+        assert (proj / ".cursor" / "rules").exists()
+        assert (proj / "defense_skills").exists()
+        updated_cfg = json.loads((proj / ".cti_defense.json").read_text(encoding="utf-8"))
+        assert updated_cfg["scan_interval_sec"] == 900
+        assert updated_cfg["auto_scan_enabled"] is True
+        assert "updated_at" in updated_cfg
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
