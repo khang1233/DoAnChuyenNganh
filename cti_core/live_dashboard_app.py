@@ -5736,9 +5736,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
         document.getElementById('aiReasonBox').textContent = d3.ai_reasoning;
         if (currentDefenseViewMode === 'SINGLE') {
           renderScoreTable(d3.all_enriched);
-        } else {
-          masterDefenseScopeCache = {};
-          await loadMasterDefenseMatrix(currentSelectedTargetScope || 'SCOPE_ALL', true, true);
         }
         window.latestMaliciousIocs = d3.malicious_only || [];
 
@@ -5795,9 +5792,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
         if (d4.agentic_skill_md) {
           window.lastLiveSkillMd = d4.agentic_skill_md;
         }
-        if (typeof ensureWizardSkillSynthesized === 'function') {
-          ensureWizardSkillSynthesized().catch(() => {});
-        }
 
         const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
 
@@ -5815,7 +5809,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
           allHistoryArticles.unshift(Object.assign({}, art));
         }
 
-        await fetch('/api/articles/update-status', {
+        // Gửi cập nhật DB & nạp lại ma trận phòng thủ chạy nền (không chặn chuyển sang bài kế tiếp)
+        fetch('/api/articles/update-status', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ article_id: art.article_id, status: 'completed', processing_time_sec: durationSec })
@@ -5830,11 +5825,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
         renderHistoryManager();
 
         if (currentDefenseViewMode === 'SINGLE' && selectedIndices.includes(idx)) {
-          await switchDefenseScope('SINGLE');
-          applyArticleDefenseData(articleDefenseCache[art.article_id]);
+          switchDefenseScope('SINGLE').then(() => applyArticleDefenseData(articleDefenseCache[art.article_id])).catch(() => {});
         } else {
           masterDefenseScopeCache = {};
-          await loadMasterDefenseMatrix(currentSelectedTargetScope || 'SCOPE_ALL', true, true);
+          loadMasterDefenseMatrix(currentSelectedTargetScope || 'SCOPE_ALL', true, true).catch(() => {});
         }
       } catch (err) {
         status.textContent = `Lỗi bài #${idx + 1}: ` + err;
@@ -5854,26 +5848,20 @@ HTML_PAGE = r"""<!DOCTYPE html>
         renderHistoryHighlightedArticle(art);
         renderNewsGrid();
         renderHistoryManager();
-
-        if (currentDefenseViewMode === 'SINGLE' && selectedIndices.includes(idx)) {
-          await switchDefenseScope('SINGLE');
-          applyArticleDefenseData(articleDefenseCache[art.article_id]);
-        } else {
-          masterDefenseScopeCache = {};
-          await loadMasterDefenseMatrix(currentSelectedTargetScope || 'SCOPE_ALL', true, true);
-        }
       } finally {
         isQueueWorkerRunning = false;
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = "Chạy Phân Tích";
-        }
-        updateAgentLedStatus('ready', 'TÁC TỬ AI ĐANG HOẠT ĐỘNG (ALIVE & READY)', 'Sẵn sàng xử lý tiếp');
-        if (autoQueueEnabled) {
-          updateLiveTicker(`Chuyển tiếp bài tiếp theo trong hàng đợi sau 1.5s...`);
+        const hasMorePending = autoQueueEnabled && articles.some(a => (a.status || 'pending') === 'pending');
+        if (hasMorePending) {
+          // Chuyển ngay sang bài kế tiếp không chờ trễ
           setTimeout(() => {
             triggerNextInQueue();
-          }, 1500);
+          }, 50);
+        } else {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "Chạy phân tích";
+          }
+          updateAgentLedStatus('ready', 'TÁC TỬ AI ĐANG HOẠT ĐỘNG (ALIVE & READY)', 'Sẵn sàng xử lý tiếp');
         }
       }
     }
@@ -6431,7 +6419,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
               recompileActiveProjectSkill();
             }
 
-            // Tự động tiếp tục xử lý hàng đợi nếu vẫn còn bài đang chờ xử lý
+            // Tự động tiếp tục xử lý hàng đợi ngay nếu vẫn còn bài đang chờ xử lý
             setTimeout(() => {
               const hasPending = articles.some(a => (a.status || 'pending') === 'pending');
               if (hasPending && !isQueueWorkerRunning) {
@@ -6445,7 +6433,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
                 }
                 triggerNextInQueue();
               }
-            }, 900);
+            }, 50);
           } else {
             wzIsProjectConfigured = false;
             if (typeof clearStaleArticleWorkspace === 'function') {
@@ -8431,17 +8419,19 @@ let wzIsProjectConfigured = false;
             qStatus.style.color = "#16a34a";
           }
 
-          // Đồng bộ đóng gói Gói Kỹ Năng Tác Tử (SKILL.md) ngay trong thư mục dự án chạy cti
+          // Đẩy đóng gói SKILL.md chạy nền (không chặn bài đầu tiên) và bắt đầu phân tích ngay lập tức
           wzIsProjectConfigured = true;
-          await ensureWizardSkillSynthesized();
-          if (typeof recompileActiveProjectSkill === 'function') {
-            recompileActiveProjectSkill();
-          }
+          ensureWizardSkillSynthesized()
+            .then(() => {
+              if (typeof recompileActiveProjectSkill === 'function') {
+                recompileActiveProjectSkill();
+              }
+            })
+            .catch(() => {});
 
-          // Bắt đầu xử lý bài đầu tiên trong hàng đợi sau 500ms
-          setTimeout(() => {
-            executeSingleArticleQueue(0);
-          }, 500);
+          if (articles.length > 0) {
+            triggerNextInQueue();
+          }
         }
       } catch (e) {
         console.error("Lỗi cào báo Step 5:", e);
@@ -9717,12 +9707,18 @@ def api_step4_correlate_and_generate_code(req: Step4GenerateRequest):
         defense_summary=history_and_summary,
     )
 
-    try:
-        live_orchestrator.compile_and_sync_all_defense_engines(
-            trigger_source=f"AI_ANALYSIS: {req.title[:45]}"
-        )
-    except Exception as e:
-        print(f"[AUTO_SYNC] Lỗi tự động đồng bộ 5 engines sau phân tích: {e}")
+    def _async_compile_engines(trig_src: str) -> None:
+        try:
+            live_orchestrator.compile_and_sync_all_defense_engines(trigger_source=trig_src)
+        except Exception as e:
+            print(f"[AUTO_SYNC] Lỗi tự động đồng bộ sau phân tích: {e}")
+
+    threading.Thread(
+        target=_async_compile_engines,
+        args=(f"AI_ANALYSIS: {req.title[:45]}",),
+        daemon=True,
+        name="AsyncEngineCompileThread",
+    ).start()
 
     _trigger_async_live_skill_sync(f"WEB_STEP4: {req.title[:35]}")
 
