@@ -3287,9 +3287,72 @@ HTML_PAGE = r"""<!DOCTYPE html>
       }
     }
 
+    function getActiveWindowMinDate() {
+      try {
+        const histMode = localStorage.getItem('cti_selected_history_years');
+        if (!histMode) return '';
+        let days = 0;
+        if (histMode === 'custom_months') {
+          const months = Math.max(1, Math.min(60, parseInt(localStorage.getItem('cti_selected_history_months') || '1', 10) || 1));
+          days = months * 30;
+        } else {
+          const yrs = parseInt(histMode, 10);
+          if (!yrs || yrs <= 0) return '';
+          days = yrs * 365;
+        }
+        const d = new Date(Date.now() - days * 86400000);
+        return d.toISOString().slice(0, 10);
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function clearStaleArticleWorkspace(loadingMsg = 'Đang thu thập & lọc bài báo theo cấu hình mới...') {
+      articles = [];
+      allHistoryArticles = [];
+      selectedIndices = [];
+      window.selectedHistoryViewId = null;
+      window.renderedHistoryViewId = null;
+
+      const safeMsg = String(loadingMsg || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const grid = document.getElementById('newsGrid');
+      if (grid) {
+        grid.innerHTML = `<div style="padding:24px; text-align:center; color:var(--text-muted); font-size:13px;">${safeMsg}</div>`;
+      }
+      const reader = document.getElementById('highlightedArticleView');
+      if (reader) {
+        reader.innerHTML = `<div style="padding:18px; color:var(--text-muted); font-style:italic;">${safeMsg}</div>`;
+      }
+      const pairs = document.getElementById('attackPairsBox');
+      if (pairs) pairs.innerHTML = '';
+
+      const tbody = document.getElementById('historyTableBody');
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="6" style="padding:18px; text-align:center; color:var(--text-muted);">${safeMsg}</td></tr>`;
+      }
+      const histReader = document.getElementById('historyHighlightedArticleView');
+      if (histReader) {
+        histReader.innerHTML = `<div style="color:var(--text-muted); font-style:italic;">${safeMsg}</div>`;
+      }
+      const elTotal = document.getElementById('statTotalArticles');
+      const elRange = document.getElementById('statDateRange');
+      const elOldNew = document.getElementById('statOldVsNew');
+      const elIocs = document.getElementById('statTotalIocs');
+      const elIocSub = document.getElementById('statIocBreakdown');
+      const navCount = document.getElementById('navHistoryCount');
+      if (elTotal) elTotal.textContent = '-- bài';
+      if (elRange) elRange.textContent = '-- đến --';
+      if (elOldNew) elOldNew.textContent = 'Đang nạp dữ liệu...';
+      if (elIocs) elIocs.textContent = '0 chỉ số';
+      if (elIocSub) elIocSub.textContent = 'Đang đồng bộ theo cửa sổ thời gian đã chọn';
+      if (navCount) navCount.textContent = '0';
+    }
+
     async function loadArticles(sourceFilter = 'ALL', autoSelect = false) {
       try {
-        const res = await fetch(`/api/articles?source=${encodeURIComponent(sourceFilter)}`);
+        const minDate = getActiveWindowMinDate();
+        const url = `/api/articles?source=${encodeURIComponent(sourceFilter)}` + (minDate ? `&min_date=${encodeURIComponent(minDate)}` : '');
+        const res = await fetch(url);
         const newArticles = await res.json();
 
         articles = newArticles;
@@ -6186,12 +6249,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
     window.addEventListener('DOMContentLoaded', async () => {
       await loadHardwareAndModels();
       startBackgroundCountdown();
-      await loadArticles('ALL', false);
+      await initProjectContext();
       await loadMasterDefenseMatrix();
       switchDefenseScope('MASTER');
       fetchLiveDefenseStatus();
       setInterval(fetchLiveDefenseStatus, 3500);
-      await initProjectContext();
     });
   
     // =========================================================================
@@ -6358,8 +6420,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
             const defSec = document.getElementById('sec-defense');
             if (defSec) defSec.style.display = 'block';
 
-            // Kích hoạt tab "Tổng quan" để người dùng xem trực tiếp Live AI
+            // Kích hoạt tab "Tổng quan" và nạp danh sách bài đúng cửa sổ thời gian của dự án
             switchView('all');
+            if (typeof loadArticles === 'function') {
+              await loadArticles('ALL', false);
+            }
 
             // Nạp sẵn SKILL.md tổng hợp hiện tại của dự án vào Kho Gói Kỹ Năng
             if (typeof recompileActiveProjectSkill === 'function') {
@@ -6383,6 +6448,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
             }, 900);
           } else {
             wzIsProjectConfigured = false;
+            if (typeof clearStaleArticleWorkspace === 'function') {
+              clearStaleArticleWorkspace('Chờ quét & thu thập CTI theo cấu hình mới của dự án...');
+            }
             const container = document.getElementById('projectContextContainer');
             if (container) container.innerHTML = '';
 
@@ -8267,9 +8335,15 @@ let wzIsProjectConfigured = false;
         btn.disabled = true;
         btn.textContent = "Đang quét CTI & nạp hàng đợi...";
       }
-      updateLiveTicker(`[Bước 5] Đang kết nối kho tình báo an ninh mạng theo phân hệ [${wzScopeId}]...`);
-
       const histPayload = getSelectedWizardHistoryPayload();
+      const winDesc = histPayload.history_months
+        ? `${histPayload.history_months} tháng gần nhất`
+        : `${histPayload.history_years} năm gần nhất`;
+
+      if (typeof clearStaleArticleWorkspace === 'function') {
+        clearStaleArticleWorkspace(`Đang thu thập & lọc bài báo theo phân hệ [${wzScopeId}] (${winDesc})...`);
+      }
+      updateLiveTicker(`[Bước 5] Đang kết nối kho tình báo theo phân hệ [${wzScopeId}] (${winDesc})...`);
 
       try {
         const res = await fetch("/api/wizard/crawl-scope", {
@@ -8289,7 +8363,7 @@ let wzIsProjectConfigured = false;
             try { localStorage.setItem('cti_project_versions', JSON.stringify(wzProjectVersions)); } catch (e) {}
           }
 
-          if (d.scope_articles && d.scope_articles.length > 0) {
+          if (Array.isArray(d.scope_articles)) {
             articles = d.scope_articles.map((art, idx) => ({
               article_id: art.article_id,
               source: art.source_name || "CTI Feed",
@@ -8318,8 +8392,8 @@ let wzIsProjectConfigured = false;
               skills_summary: art.skills_summary,
               rules_summary: art.rules_summary
             }));
-            allHistoryArticles = articles.slice();
           }
+          allHistoryArticles = articles.slice();
 
           renderNewsGrid();
           renderHistoryManager();
@@ -8897,9 +8971,9 @@ def api_find_article_by_ioc(ioc: str = Query("")):
 
 
 @app.get("/api/articles")
-def api_get_articles(source: str = Query("ALL")):
-    arts = get_archived_articles(source_filter=source)
-    if not arts and source == "ALL":
+def api_get_articles(source: str = Query("ALL"), min_date: str = Query("")):
+    arts = get_archived_articles(source_filter=source, min_date=min_date)
+    if not arts and source == "ALL" and not min_date:
         arts = crawl_all_sources_and_archive(limit_per_source=8)
     return arts
 

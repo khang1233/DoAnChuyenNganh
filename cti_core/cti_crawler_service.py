@@ -1207,7 +1207,7 @@ def crawl_gap_catchup_archive(since_date: Optional[str] = None, max_per_source: 
     }
 
 
-def get_archived_articles(source_filter: str = "ALL", keyword: str = "") -> List[Dict[str, Any]]:
+def get_archived_articles(source_filter: str = "ALL", keyword: str = "", min_date: str = "") -> List[Dict[str, Any]]:
     """
     Truy vấn kho lưu trữ bài báo từ SQLite Database.
     Ưu tiên đưa các bài báo có chứa nhiều IP / Domain [.] / CVE thật nguyên bản lên đầu
@@ -1230,6 +1230,8 @@ def get_archived_articles(source_filter: str = "ALL", keyword: str = "") -> List
         if "[PHÁT HIỆN NGỮ CẢNH TẤN CÔNG]" in content_txt:
             continue
         sort_ts = r["sort_ts"] or _normalize_date_to_iso(r["published_date"])
+        if min_date and str(sort_ts)[:10] < str(min_date)[:10]:
+            continue
         ioc_counts = _count_real_iocs(content_txt)
         is_hist = bool(r["is_historical"])
         status = r["status"] if "status" in r.keys() and r["status"] else "pending"
