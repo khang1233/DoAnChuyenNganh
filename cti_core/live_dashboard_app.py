@@ -1198,6 +1198,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <button type="button" class="NavMenuItem" onclick="closeNavToolsMenu(); switchView('sec-add')">Thêm bài báo mới</button>
           <button type="button" class="NavMenuItem" onclick="closeNavToolsMenu(); switchView('sec-accuracy-verifier')">Thẩm định độ chính xác AI</button>
           <a href="http://127.0.0.1:8780" target="_blank" class="NavMenuItem" onclick="closeNavToolsMenu()">So sánh 50 bài (8780) &nearr;</a>
+          <div style="height:1px; background:var(--border-main); margin:4px 0;"></div>
+          <button type="button" class="NavMenuItem danger" onclick="closeNavToolsMenu(); resetProjectDefense()">Quét lại dự án từ đầu</button>
+          <button type="button" class="NavMenuItem danger" onclick="closeNavToolsMenu(); clearDatabaseForFreshCrawl(this)">Dọn sạch CSDL (Zero-DB)</button>
         </div>
       </details>
     </div>
@@ -1927,6 +1930,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
             </button>
             <button type="button" class="CleanBtn" style="border-color:#86efac; color:#15803d; background:#f0fdf4;" onclick="finishWizardAndOpenLiveMonitoring()">
               Ẩn khung Wizard (Mở toàn màn hình)
+            </button>
+            <button type="button" class="CleanBtn" style="border-color:#fca5a5; color:#b91c1c;" onclick="resetProjectDefense()">
+              Quét lại dự án từ đầu
             </button>
           </div>
         </div>
@@ -8400,7 +8406,9 @@ let wzIsProjectConfigured = false;
           updateLiveTicker(`[Bước 5] Đã nạp thành công ${articles.length} bài báo phân hệ [${d.scope_name}]. AI Agent đang tự động xử lý tuần tự toàn bộ hàng đợi...`);
 
           const autoStrip = document.getElementById("autoScanStripControls");
+          const autoPendingMsg = document.getElementById("autoScanPendingMsg");
           if (autoStrip) autoStrip.style.display = "flex";
+          if (autoPendingMsg) autoPendingMsg.style.display = "none";
 
           try {
             localStorage.setItem('cti_configured_' + wzTarget, 'true');
@@ -8421,6 +8429,18 @@ let wzIsProjectConfigured = false;
 
           // Đẩy đóng gói SKILL.md chạy nền (không chặn bài đầu tiên) và bắt đầu phân tích ngay lập tức
           wzIsProjectConfigured = true;
+          renderProjectDefenseHeader({
+            is_configured: true,
+            target_path: wzTarget,
+            target_name: wzTarget ? wzTarget.split(/[/\\]/).pop() : 'Dự án đích',
+            runtime_versions: wzProjectVersions,
+            config: {
+              scope_id: wzScopeId,
+              scope_name: d.scope_name || wzScopeId,
+              skill_name: wzSkillName || 'agentic-defense-master-web-suite',
+              scan_interval_sec: serverScanInterval || 21600
+            }
+          });
           ensureWizardSkillSynthesized()
             .then(() => {
               if (typeof recompileActiveProjectSkill === 'function') {
