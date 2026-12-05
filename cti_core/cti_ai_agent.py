@@ -269,7 +269,14 @@ class MultiProviderLLMBrain:
             "(3) Probe kiểm thử khai thác chủ động scripts/verify_exploit.py qua WAF L7 Proxy (:8766), và (4) Mẫu refactor code an toàn examples/."
         )
 
-    def ask_llm(self, system_prompt: str, user_prompt: str, temperature: float = 0.2) -> Dict[str, str]:
+    def ask_llm(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float = 0.2,
+        num_predict: int = 420,
+        timeout_sec: int = 35,
+    ) -> Dict[str, str]:
         """Gọi trực tiếp Local AI Agent (Ollama Local LLM tại 127.0.0.1:11434/api/chat) hoặc trả về tức thì với Heuristic Engine."""
         if (self.model_name or "").strip().lower() == "cti-heuristic-engine":
             fallback_text = self._local_deterministic_cti_brain(system_prompt, user_prompt)
@@ -300,15 +307,15 @@ class MultiProviderLLMBrain:
             "keep_alive": "2m",
             "options": {
                 "temperature": temperature,
-                "num_predict": 420,
-                "num_ctx": 2048,
+                "num_predict": int(num_predict),
+                "num_ctx": 4096,
             },
         }
         if "qwen3" in model.lower():
             payload["think"] = False
 
         try:
-            resp = requests.post("http://127.0.0.1:11434/api/chat", json=payload, timeout=25)
+            resp = requests.post("http://127.0.0.1:11434/api/chat", json=payload, timeout=int(timeout_sec))
             if resp.status_code == 200:
                 data = resp.json()
                 raw_content = data.get("message", {}).get("content") or ""

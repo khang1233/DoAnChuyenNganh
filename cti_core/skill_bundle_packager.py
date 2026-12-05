@@ -21,7 +21,7 @@ from agentic_defense_skill_engine import (
 )
 from cti_ai_agent import tool6_extract_iocs_hybrid
 from dynamic_skill_knowledge import build_living_skill_knowledge
-from multi_lang_remediation_suite import write_all_language_fixtures, generate_multi_lang_markdown_sop
+from multi_lang_remediation_suite import MULTI_LANG_CODE_SAMPLES, write_all_language_fixtures
 
 DB_PATH = SANDBOX_DIR / "cti_multi_source_archive.sqlite"
 SKILLS_OUTPUT_DIR = SANDBOX_DIR.parent / "skills"
@@ -603,21 +603,22 @@ if __name__ == '__main__':
     (refs_dir / "threat_matrix.json").write_text(json.dumps(threat_matrix, indent=2, ensure_ascii=False), encoding="utf-8")
 
     manifest = {
-        "schema_version": "2.1.0",
+        "schema_version": "2.2.0",
         "name": skill_slug,
         "display_name": f"Master Agentic Skill Suite for {scope_id}",
-        "description": f"Gói kỹ năng tác tử phòng thủ sống (Living Agentic Skill) cho phân hệ {scope_id} ({tech_str}), tự tiến hóa theo các CVE và kỹ thuật tấn công đã học.",
+        "description": f"Gói kỹ năng tác tử phòng thủ sống (Living Agentic Skill) cho phân hệ {scope_id} ({tech_str}), tự tiến hóa từ các luật kiểm toán & vá lỗi do Local AI Agent tổng hợp cho từng bài báo CTI.",
         "author": "OpenClaw CTI Defense Orchestrator",
         "version": living_version,
         "evolution_mode": "DYNAMIC_LIVING_INGESTION",
         "accumulated_articles_count": total_articles_count,
         "learned_articles_count": completed_articles_count,
+        "ai_synthesized_rules_count": living_knowledge.get("ai_synthesized_rules_count", 0),
         "dynamic_attack_classes_count": len(living_knowledge["dynamic_attack_rules"]),
         "accumulated_iocs_count": total_iocs_count,
         "scope": scope_id,
         "technologies": detected_techs,
         "runtime_versions": runtime_versions,
-        "supported_languages": ["JavaScript/TypeScript", "Python", "Java", "PHP", "Go", "C#/.NET"],
+        "project_language_keys": living_knowledge["project_language_keys"],
         "examples_count": 12,
         "trust_score": master_trust_score,
         "tools": [
@@ -636,11 +637,21 @@ if __name__ == '__main__':
     }
     (bundle_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 12. Sinh SKILL.md Sống (Tập trung CVE, Kỹ thuật Tấn công Mới & Luật Rà Soát Mã Nguồn Đúng Stack)
-    lang_sop_md = generate_multi_lang_markdown_sop(detected_techs=detected_techs, runtime_versions=runtime_versions)
+    # 12. Sinh SKILL.md Sống (100% Luật từ Local AI Agent theo từng bài học, bỏ hoàn toàn khuôn code cứng)
+    ai_rules_count = living_knowledge.get("ai_synthesized_rules_count", 0)
+    proj_langs = living_knowledge.get("project_language_keys") or list(MULTI_LANG_CODE_SAMPLES.keys())
+    ex_rows = []
+    for lk in proj_langs:
+        sample = MULTI_LANG_CODE_SAMPLES.get(lk)
+        if sample:
+            ex_rows.append(
+                f"| {sample['title']} | `examples/{sample['file_vuln']}` | `examples/{sample['file_secure']}` |"
+            )
+    examples_table_md = "\n".join(ex_rows) if ex_rows else "| Ngôn ngữ dự án | `examples/vulnerable_sample.py` | `examples/patched_secure_sample.py` |"
+
     skill_md = f"""---
 name: {skill_slug}
-description: Gói kỹ năng tác tử phòng thủ sống cho phân hệ {scope_id} ({tech_str}), tổng hợp động các CVE, kỹ thuật tấn công thực tế đã học và quy trình kiểm toán/vá mã nguồn cho dự án.
+description: Gói kỹ năng tác tử phòng thủ sống cho phân hệ {scope_id} ({tech_str}), tổng hợp động các luật kiểm toán & hướng dẫn vá mã nguồn do Local AI Agent sinh ra từ từng bài báo CTI.
 author: OpenClaw CTI Defense Orchestrator
 version: {living_version}
 scope: {scope_id}
@@ -649,6 +660,7 @@ trust_score: {master_trust_score}
 evolution_mode: dynamic_living_ingestion
 accumulated_articles: {total_articles_count}
 learned_articles: {completed_articles_count}
+ai_synthesized_rules: {ai_rules_count}
 dynamic_attack_classes: {len(living_knowledge["dynamic_attack_rules"])}
 accumulated_iocs: {total_iocs_count}
 ---
@@ -656,11 +668,11 @@ accumulated_iocs: {total_iocs_count}
 # GÓI KỸ NĂNG TÁC TỬ PHÒNG THỦ SỐNG: {scope_id} ({tech_str})
 
 > [!IMPORTANT]
-> Đây là **Tri thức phòng thủ tự tiến hóa** (cập nhật live mỗi khi AI học xong một bài báo CTI mới).
-> Thay vì chỉ liệt kê IP/Domain/Hash tĩnh, tài liệu này tổng hợp trực tiếp **các kỹ thuật khai thác thực tế**, **lỗ hổng CVE trọng yếu** và **checklist kiểm toán mã nguồn** gắn đúng với phiên bản công nghệ đang chạy của dự án.
+> Đây là **Tri thức phòng thủ tự tiến hóa do Local AI Agent tổng hợp** (cập nhật live mỗi khi AI học xong một bài báo CTI mới).
+> Toàn bộ luật kiểm toán mã nguồn, cơ chế khai thác và mẫu vá trong Phần 1 được trích xuất và tổng hợp **riêng biệt cho từng bài báo CTI** (không nhúng khuôn mẫu code cứng chung chung).
 
 ## TỔNG QUAN HỒ SƠ BẢO VỆ DỰ ÁN
-- **Phiên bản kỹ năng sống:** `{living_version}` (Đã học chuyên sâu **{completed_articles_count}/{total_articles_count}** bài CTI &bull; Kích hoạt **{len(living_knowledge["dynamic_attack_rules"])}** nhóm kỹ thuật tấn công)
+- **Phiên bản kỹ năng sống:** `{living_version}` (Đã học chuyên sâu **{completed_articles_count}/{total_articles_count}** bài CTI &bull; **{ai_rules_count}** luật do Local AI LLM tự tổng hợp)
 - **Phân hệ mục tiêu:** `{scope_id}`
 - **Công nghệ nhận diện:** `{tech_str}`
 - **Phiên bản Runtime / Thư viện thực tế:** `{runtime_str}`
@@ -675,22 +687,27 @@ accumulated_iocs: {total_iocs_count}
 
 ## PHẦN 3: QUY TRÌNH KIỂM THỬ & VÁ LỖ HỔNG CHO AI CODING AGENT
 
-1. **Rà soát mã nguồn theo Luật Kiểm toán (Phần 1) & Hồ sơ CVE (Phần 2):**
-   - Tìm mọi hàm nhạy cảm (`sinks`) được liệt kê trong Phần 1 bên trên.
-   - Với các bài gắn nhãn **`CẢNH BÁO ĐỎ - TRÙNG PHIÊN BẢN`**, ưu tiên nâng cấp phiên bản thư viện hoặc vá ngay lập tức trước khi chạm tới phần khác.
-2. **Kiểm thử điểm yếu chủ động trước khi vá:**
+1. **Rà soát mã nguồn theo Luật do AI Agent tổng hợp ở Phần 1:**
+   - Thực hiện kiểm tra từng mục trong `Quy tắc kiểm toán mã nguồn` của các luật ở Phần 1 (ưu tiên tuyệt đối các mục gắn **`CẢNH BÁO ĐỎ - TRÙNG PHIÊN BẢN`**).
+   - Áp dụng đúng `Hướng dẫn vá & gia cố cụ thể` và đoạn `Mẫu vá / Cấu hình đề xuất` gắn với bài báo tương ứng.
+2. **Kiểm thử điểm yếu chủ động trước và sau khi vá:**
    ```bash
    python ./defense_skills/{skill_slug}/scripts/verify_exploit.py http://localhost:8766
    ```
-3. **Sửa mã nguồn đúng ngôn ngữ dự án & đối chiếu mẫu chuẩn ở Phần 4 bên dưới** (`examples/patched_secure_sample.*`).
-4. **Rà quét log / cấu hình / outbound traffic bằng cơ chế Fail-Closed (0% báo nhầm `8.8.8.8`, `1.1.1.1`):**
+3. **Rà quét log / cấu hình / outbound traffic bằng cơ chế Fail-Closed (0% báo nhầm `8.8.8.8`, `1.1.1.1`):**
    ```bash
    python ./defense_skills/{skill_slug}/scripts/verify_threat.py "<log_or_file_path>"
    ```
 
 ---
 
-{lang_sop_md}
+## PHẦN 4: TỆP MẪU KIỂM THỬ ĐỐI CHIẾU TRÊN ĐĨA (`examples/`)
+
+Mã vá chi tiết cho từng lỗ hổng nằm trực tiếp trong **Phần 1** theo phân tích của Local AI LLM. Các tệp fixture dưới đây chỉ đóng vai trò mẫu kiểm thử nền tảng theo đúng stack của dự án:
+
+| Ngôn ngữ / Stack dự án | Mẫu lỗi tham chiếu (Negative) | Mẫu đã gia cố (Positive) |
+| :--- | :--- | :--- |
+{examples_table_md}
 
 ---
 
@@ -698,7 +715,8 @@ accumulated_iocs: {total_iocs_count}
 
 | Loại chỉ số | Số lượng xác thực | Tệp dữ liệu chi tiết | Ghi chú bảo vệ |
 | :--- | :---: | :--- | :--- |
-| Nhóm kỹ thuật tấn công đã học | {len(living_knowledge["dynamic_attack_rules"])} | `references/learned_attack_playbooks.json` | Chỉ sinh từ bài CTI thực tế đã học |
+| Luật kỹ năng do Local AI LLM sinh | {ai_rules_count} | `references/learned_attack_playbooks.json` | Ghi nhận trực tiếp từ bảng `learned_skill_rules` |
+| Nhóm kỹ thuật tấn công đã học | {len(living_knowledge["dynamic_attack_rules"])} | `references/learned_attack_playbooks.json` | Phân loại động theo kho CTI thực tế |
 | Mã lỗ hổng CVE trọng tâm | {len(cve_list)} | `references/threat_matrix.json` | Kèm đối chiếu phiên bản dự án |
 | IP C2 đã qua lọc Fail-Closed | {len(blocklist_ips)} | `references/c2_ip_indicators.txt` | Bỏ qua tuyệt đối DNS công cộng & RFC1918 |
 | Tên miền / Hash độc hại | {len(all_domains)} Domain / {len(all_hashes)} Hash | `references/xai_audit_trail.json` | Dùng cho `scripts/verify_threat.py` |

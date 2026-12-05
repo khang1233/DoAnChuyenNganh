@@ -172,10 +172,15 @@ from cti_crawler_service import (
     get_cti_gap_status,
     get_database_overview_stats,
     save_ai_analysis_run_to_db,
+    save_learned_skill_rule_to_db,
     save_enriched_iocs_to_db,
     toggle_article_historical_status,
     update_article_analysis_status,
     _count_real_iocs,
+)
+from dynamic_skill_knowledge import (
+    build_agent_skill_synthesis_prompts,
+    parse_llm_skill_rule_response,
 )
 from openclaw_firewall_bridge import (
     LocalFirewallBridge,
@@ -235,6 +240,8 @@ class Step4GenerateRequest(BaseModel):
     text: str
     malicious_iocs: List[Dict[str, Any]]
     model_name: str = "auto"
+    article_id: str = ""
+    source_name: str = ""
 
 
 class FirewallSyncRequest(BaseModel):
@@ -5772,7 +5779,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
             title: art.title || "Báo cáo CTI",
             text: text,
             malicious_iocs: d3.malicious_only,
-            model_name: selectedModel
+            model_name: selectedModel,
+            article_id: art.article_id || "",
+            source_name: art.source || ""
           })
         });
         if (!r4.ok) throw new Error(`HTTP ${r4.status}: ${await r4.text()}`);
@@ -5979,7 +5988,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
             title: currentTitle || "Báo cáo CTI",
             text: text,
             malicious_iocs: d3.malicious_only,
-            model_name: selectedModel
+            model_name: selectedModel,
+            article_id: (articles[selectedIndices[0]] && articles[selectedIndices[0]].article_id) || "",
+            source_name: (articles[selectedIndices[0]] && articles[selectedIndices[0]].source) || ""
           })
         });
         const d4 = await r4.json();
@@ -9344,6 +9355,10 @@ def api_reset_all_articles_status():
             conn.execute("UPDATE articles_archive SET status = 'pending', processing_time_sec = 0, last_analyzed_at = NULL")
             conn.execute("DELETE FROM ioc_knowledge_base")
             conn.execute("DELETE FROM ai_analysis_runs")
+            try:
+                conn.execute("DELETE FROM learned_skill_rules")
+            except Exception:
+                pass
             conn.commit()
         return {
             "status": "success",
@@ -9364,6 +9379,10 @@ def api_clear_database_zero_db():
             conn.execute("DELETE FROM articles_archive")
             conn.execute("DELETE FROM ioc_knowledge_base")
             conn.execute("DELETE FROM ai_analysis_runs")
+            try:
+                conn.execute("DELETE FROM learned_skill_rules")
+            except Exception:
+                pass
             conn.commit()
         return {
             "status": "success",
@@ -9510,6 +9529,35 @@ def _format_firewall_bridge_report(fw_res: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _get_active_project_stack_context() -> Dict[str, Any]:
+    """Đọc cấu hình ngăn xếp & phiên bản runtime của dự án mục tiêu hiện tại."""
+    scope_id = "SCOPE_ALL"
+    detected_techs: List[str] = []
+    runtime_versions: Dict[str, str] = {}
+    if ACTIVE_TARGET_PROJECT:
+        try:
+            cfg_p = Path(ACTIVE_TARGET_PROJECT) / ".cti_defense.json"
+            if cfg_p.exists():
+                cdata = json.loads(cfg_p.read_text(encoding="utf-8"))
+                scope_id = str(cdata.get("scope_id") or "SCOPE_ALL")
+                detected_techs = list(cdata.get("detected_techs") or [])
+                runtime_versions = dict(cdata.get("runtime_versions") or {})
+        except Exception:
+            pass
+    parts: List[str] = []
+    if runtime_versions:
+        parts.extend(f"{k} {v}" for k, v in list(runtime_versions.items())[:8])
+    for t in detected_techs[:6]:
+        if str(t) not in " ".join(parts):
+            parts.append(str(t))
+    return {
+        "scope_id": scope_id,
+        "detected_techs": detected_techs,
+        "runtime_versions": runtime_versions,
+        "target_stack": ", ".join(parts),
+    }
+
+
 @app.post("/api/step4/correlate-and-generate-code")
 def api_step4_correlate_and_generate_code(req: Step4GenerateRequest):
     clean_req_text = re.sub(r"\[IMAGE:\s*https?://[^\]]+\]", " ", req.text or "", flags=re.IGNORECASE)
@@ -9534,26 +9582,37 @@ def api_step4_correlate_and_generate_code(req: Step4GenerateRequest):
         )
     d3fend_markdown = "\n".join(d3fend_lines)
 
-    # 2. Suy luận ĐỘNG 100% từ Local AI Agent (Qwen 3 - 8B / Gemma 3) dựa trên nội dung & IOC thật của bài báo
-    ioc_breakdown = ", ".join([f"{x.ioc.ioc_type}:{x.ioc.value}({x.reputation_score}đ)" for x in high_risk[:12]]) or "Không có IOC vượt ngưỡng 80"
+    # 2. Local AI Agent tự tổng hợp Luật Kỹ Năng Tác Tử JSON theo đúng bài báo & stack dự án
+    proj_ctx = _get_active_project_stack_context()
     brain = MultiProviderLLMBrain(provider="ollama", model_name=req.model_name)
-    llm_gen = brain.ask_llm(
-        system_prompt=(
-            f"Bạn là Chuyên gia Phòng thủ An ninh mạng (Local AI Agent chạy trên {CURRENT_HARDWARE.get('gpu_name', 'Local Compute')}). "
-            "Dựa vào TIÊU ĐỀ, NỘI DUNG BÀI BÁO và DANH SÁCH IOC ĐỘC HẠI cụ thể bên dưới, hãy viết phân tích đóng gói Gói Kỹ Năng Tác Tử (`SKILL.md`) "
-            "BẰNG TIẾNG VIỆT (ngắn gọn, súc tích trong 4 gạch đầu dòng, nêu đích danh tên mã độc/nhóm APT và các mã IP/Domain/CVE trong bài): "
-            "1. Bản chất cuộc tấn công & bề mặt ảnh hưởng trong bài báo là gì (dùng lỗ hổng CVE hay mã độc nào)? "
-            "2. Những chỉ số IOC & dấu hiệu hành vi nào cần đưa vào `references/` và công cụ `scripts/verify_threat.py` (giữ Whitelist DNS/nội bộ an toàn)? "
-            "3. AI Coding Agent cần bổ sung chỉ dẫn phòng tránh và mẫu sửa mã nguồn (`examples/` & `SKILL.md`) nào để xử lý tận gốc? "
-            "4. Khuyến nghị hành động ưu tiên cho Quản trị viên."
-        ),
-        user_prompt=(
-            f"Tiêu đề chiến dịch: {req.title}\n"
-            f"Tóm tắt nội dung bài báo: {req.text[:900]}\n"
-            f"Danh sách IOC độc hại (Score > 80) cần xử lý: {ioc_breakdown}\n"
-            f"Kỹ thuật MITRE ATT&CK: {', '.join([f'{t.technique_id} ({t.technique_name})' for t in mitre])}"
-        ),
+    sys_prompt, usr_prompt = build_agent_skill_synthesis_prompts(
+        title=req.title,
+        content=clean_req_text,
+        malicious_iocs=high_risk,
+        mitre_tactics=mitre,
+        target_stack=proj_ctx.get("target_stack", ""),
     )
+    llm_gen = brain.ask_llm(
+        system_prompt=sys_prompt,
+        user_prompt=usr_prompt,
+        temperature=0.15,
+        num_predict=768,
+        timeout_sec=45,
+    )
+    ui_summary, learned_rule = parse_llm_skill_rule_response(
+        raw_content=llm_gen.get("content", ""),
+        title=req.title,
+        content=clean_req_text,
+        mitre_tactics=mitre,
+        model_used=llm_gen.get("provider_used", ""),
+        llm_status=llm_gen.get("status", ""),
+        article_id=req.article_id,
+        source_name=req.source_name,
+    )
+    try:
+        save_learned_skill_rule_to_db(learned_rule)
+    except Exception as save_err:
+        print(f"[LEARNED_RULE_DB_WARN] {save_err}")
 
     openclaw_trace = OpenClawAgentGateway.build_protocol_trace(
         llm_provider=llm_gen["provider_used"],
@@ -9585,7 +9644,7 @@ def api_step4_correlate_and_generate_code(req: Step4GenerateRequest):
         f"PHÂN TÍCH VÀ PHƯƠNG ÁN PHÒNG THỦ TỪ AI AGENT CHO: {req.title[:80]}\n"
         f"   (Model: {llm_gen['provider_used']} • Tổng số IOC độc hại cần chặn: {len(high_risk)})\n"
         f"====================================================================================\n"
-        f"{llm_gen['content']}\n\n"
+        f"{ui_summary}\n\n"
         f"{d3fend_markdown}\n\n"
         f"ĐỐI CHIẾU LỊCH SỬ KHO {len(all_archived)} BÀI BÁO NGUYÊN BẢN (6 NGUỒN QUỐC TẾ):\n"
         f"{related_str}\n\n"
@@ -9614,7 +9673,7 @@ def api_step4_correlate_and_generate_code(req: Step4GenerateRequest):
 
     stix = export_stix_package(
         report_or_title=req.title,
-        executive_summary=llm_gen["content"],
+        executive_summary=ui_summary,
         enriched_iocs=high_risk,
         mitre_techniques=mitre,
     )
@@ -9744,9 +9803,12 @@ def api_step4_correlate_and_generate_code(req: Step4GenerateRequest):
         suricata_rules=suricata_rules,
         wazuh_rules=sigma_and_siem,
         remediation_script=remediation_script,
-        scope_id="SCOPE_ALL",
+        scope_id=proj_ctx.get("scope_id", "SCOPE_ALL"),
         trust_audit=trust_audit,
         xai_audit=xai_audit,
+        detected_techs=proj_ctx.get("detected_techs"),
+        runtime_versions=proj_ctx.get("runtime_versions"),
+        ai_synthesized_rule=learned_rule,
     )
     (out_dir / "SKILL.md").write_text(agentic_skill_md, encoding="utf-8")
 
@@ -11207,36 +11269,60 @@ class ServerAutonomousDaemon:
                                     malicious = filter_high_risk_iocs(enriched)
                                     save_enriched_iocs_to_db(enriched, source_title=art_title)
 
+                                mitre = tool7_map_mitre_attack(art_content, malicious)
+                                base_rules = tool8_generate_defensive_rules(art_title, malicious, mitre, raw_text=art_content)
+
                                 active_m = self.active_model or "cti-heuristic-engine"
                                 hw_gpu = CURRENT_HARDWARE.get("gpu_name", "Local Compute")
                                 self.active_stage_idx = 4
-                                self.active_stage_name = f"AI Agent suy luận phân tích ({active_m} trên {hw_gpu})"
+                                self.active_stage_name = f"AI Agent suy luận & sinh Luật Skill ({active_m} trên {hw_gpu})"
+                                proj_ctx = _get_active_project_stack_context()
                                 brain = MultiProviderLLMBrain(provider="ollama", model_name=active_m)
-                                sys_prompt = (
-                                    "Bạn là Tác tử AI An ninh Mạng tự chủ (Autonomous CTI Defense Agent). "
-                                    "Hãy phân tích bài báo sau và tóm tắt phương án phòng thủ bằng tiếng Việt trong 3 gạch đầu dòng: "
-                                    "1. Bản chất cuộc tấn công, nhóm APT hoặc loại mã độc/lỗ hổng. "
-                                    "2. Các chỉ số IoC/CVE trọng yếu cần nạp vào Fail-Closed Whitelist / c2_ip_indicators.txt. "
-                                    "3. Gói Kỹ Năng Tác Tử đề xuất (SKILL.md, verify_threat.py, verify_exploit.py, vá code mẫu)."
+                                sys_prompt, user_prompt = build_agent_skill_synthesis_prompts(
+                                    title=art_title,
+                                    content=art_content,
+                                    malicious_iocs=malicious,
+                                    mitre_tactics=mitre,
+                                    target_stack=proj_ctx.get("target_stack", ""),
                                 )
-                                user_prompt = f"Tiêu đề: {art_title}\n\nNội dung:\n{art_content[:1500]}"
                                 try:
-                                    llm_out = brain.ask_llm(sys_prompt, user_prompt, temperature=0.1)
-                                    ai_summary = llm_out.get("content", "").strip()
+                                    llm_out = brain.ask_llm(
+                                        sys_prompt,
+                                        user_prompt,
+                                        temperature=0.15,
+                                        num_predict=768,
+                                        timeout_sec=45,
+                                    )
+                                    raw_ai_text = (llm_out.get("content") or "").strip()
                                     model_used_label = llm_out.get("provider_used", f"{active_m} • {hw_gpu}")
+                                    llm_status_str = llm_out.get("status", "")
                                 except Exception as err:
-                                    ai_summary = f"Tác tử phân tích tự động: {err}"
+                                    raw_ai_text = f"Tác tử phân tích tự động: {err}"
                                     model_used_label = f"{active_m} • {hw_gpu}"
+                                    llm_status_str = "error_fallback"
 
-                                mitre = tool7_map_mitre_attack(art_content, malicious)
-                                base_rules = tool8_generate_defensive_rules(art_title, malicious, mitre, raw_text=art_content)
+                                ui_summary, learned_rule = parse_llm_skill_rule_response(
+                                    raw_content=raw_ai_text,
+                                    title=art_title,
+                                    content=art_content,
+                                    mitre_tactics=mitre,
+                                    model_used=model_used_label,
+                                    llm_status=llm_status_str,
+                                    article_id=art_id,
+                                    source_name=pending_row["source_name"],
+                                )
+                                try:
+                                    save_learned_skill_rule_to_db(learned_rule)
+                                except Exception:
+                                    pass
+
                                 save_ai_analysis_run_to_db(
                                     run_mode="SERVER_AUTONOMOUS_DAEMON",
                                     campaign_title=f"[{pending_row['source_name']}] {art_title[:100]}",
                                     model_used=model_used_label,
                                     total_iocs=len(enriched),
                                     malicious_iocs=len(malicious),
-                                    defense_summary=ai_summary or f"Tác tử AI tự động phân tích và sinh Kỹ Năng Tác Tử cho {len(malicious)} IOC.",
+                                    defense_summary=ui_summary or f"Tác tử AI tự động phân tích và sinh Kỹ Năng Tác Tử cho {len(malicious)} IOC.",
                                 )
 
                                 duration = round(time.time() - t_start, 2)
@@ -11490,6 +11576,10 @@ def api_reset_project(req: TargetRequest):
                 conn.execute("UPDATE articles_archive SET status = 'pending', processing_time_sec = 0, last_analyzed_at = NULL")
                 conn.execute("DELETE FROM ioc_knowledge_base")
                 conn.execute("DELETE FROM ai_analysis_runs")
+                try:
+                    conn.execute("DELETE FROM learned_skill_rules")
+                except Exception:
+                    pass
                 conn.commit()
     except Exception:
         pass

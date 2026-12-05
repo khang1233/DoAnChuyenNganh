@@ -12,6 +12,7 @@ suy luận AI (`ai_analysis_runs`):
 """
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from pathlib import Path
@@ -441,17 +442,294 @@ def extract_article_exploit_brief(title: str, content: str, ai_summary: str = ""
     return (brief[:380] + "...") if len(brief) > 380 else brief
 
 
+def _normalize_title_key(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (title or "").lower()).strip()
+
+
+def _format_mitre_list(mitre_tactics: Sequence[Any]) -> List[str]:
+    out: List[str] = []
+    for t in mitre_tactics or []:
+        if isinstance(t, dict):
+            tid = t.get("technique_id") or ""
+            tname = t.get("technique_name") or ""
+            label = f"{tid} ({tname})".strip() if (tid or tname) else ""
+        elif isinstance(t, str):
+            label = t.strip()
+        else:
+            tid = getattr(t, "technique_id", "") or ""
+            tname = getattr(t, "technique_name", "") or ""
+            label = f"{tid} ({tname})".strip() if (tid or tname) else str(t).strip()
+        if label and label not in out:
+            out.append(label)
+    return out
+
+
+def _format_ioc_summary(malicious_iocs: Sequence[Any]) -> str:
+    parts: List[str] = []
+    for x in (malicious_iocs or [])[:12]:
+        if isinstance(x, dict):
+            ioc_obj = x.get("ioc") if isinstance(x.get("ioc"), dict) else x
+            itype = ioc_obj.get("ioc_type") or x.get("ioc_type") or "IOC"
+            ival = ioc_obj.get("value") or x.get("ioc_value") or ""
+            score = x.get("reputation_score", 0)
+        else:
+            ioc_obj = getattr(x, "ioc", None)
+            itype = getattr(ioc_obj, "ioc_type", None) or getattr(x, "ioc_type", "IOC")
+            ival = getattr(ioc_obj, "value", None) or getattr(x, "ioc_value", "")
+            score = getattr(x, "reputation_score", 0)
+        if ival:
+            parts.append(f"{itype}:{ival}({score}đ)")
+    return ", ".join(parts) or "Không có IOC vượt ngưỡng 80"
+
+
+def build_agent_skill_synthesis_prompts(
+    title: str,
+    content: str,
+    malicious_iocs: Sequence[Any],
+    mitre_tactics: Sequence[Any],
+    target_stack: str = "",
+) -> Tuple[str, str]:
+    """Tạo cặp System/User prompt yêu cầu Local LLM tổng hợp Luật Kỹ Năng Tác Tử JSON theo từng bài báo."""
+    clean_body = re.sub(r"\[IMAGE:\s*https?://[^\]]+\]", " ", content or "", flags=re.IGNORECASE)
+    clean_body = re.sub(r"\s+", " ", clean_body).strip()[:2200]
+    cves = list(dict.fromkeys(c.upper() for c in re.findall(r"\bCVE-\d{4}-\d{4,7}\b", f"{title} {clean_body}", re.I)))
+    mitre_labels = _format_mitre_list(mitre_tactics)
+    ioc_breakdown = _format_ioc_summary(malicious_iocs)
+    stack_note = target_stack.strip() if target_stack and target_stack.strip() else "Ứng dụng mục tiêu theo Scope đã cấu hình"
+
+    system_prompt = (
+        "Bạn là Tác tử AI Tự chủ chuyên tổng hợp Luật Phòng Thủ (Autonomous Cyber Defense Skill Author). "
+        "Nhiệm vụ của bạn là đọc bài báo CTI thật dưới đây và xuất DUY NHẤT MỘT ĐỐI TƯỢNG JSON HỢP LỆ "
+        "(không viết thêm văn bản markdown hay lời giải thích nào bên ngoài cặp ngoặc nhọn `{ ... }`). "
+        "Nội dung viết bằng tiếng Việt súc tích, giữ nguyên tên API/CVE/hàm kỹ thuật bằng tiếng Anh, bám sát 100% dữ liệu bài báo (tuyệt đối không bịa đặt CVE/IP).\n"
+        "Cấu trúc JSON bắt buộc gồm đúng 8 khóa sau:\n"
+        "{\n"
+        '  "executive_summary": "Tóm tắt 3-4 gạch đầu dòng bằng tiếng Việt nêu rõ mã độc/APT/CVE và hướng xử lý cho bài này",\n'
+        '  "attack_type": "Tên ngắn gọn, cụ thể của lỗ hổng hoặc kỹ thuật tấn công trong bài (ví dụ: GeoDjango Form Validation RCE)",\n'
+        '  "affected_components": "Liệt kê đúng framework, thư viện, sản phẩm hoặc phiên bản bị ảnh hưởng theo bài báo",\n'
+        '  "exploit_mechanism": "2-3 câu mô tả cụ thể cách kẻ tấn công khai thác lỗ hổng hoặc triển khai chiến dịch trong bài báo",\n'
+        '  "code_audit_rules": ["2 đến 4 dấu hiệu/hàm/cấu hình cụ thể mà AI Coding Agent phải grep hoặc kiểm tra trong mã nguồn dự án"],\n'
+        '  "remediation_steps": ["2 đến 4 bước vá lỗi hoặc gia cố kiến trúc cụ thể cho lỗ hổng này"],\n'
+        '  "secure_code_guidance": "Đoạn code hoặc cấu hình vá lỗi ngắn gọn (3-10 dòng) gắn trực tiếp với lỗ hổng này; KHÔNG viết mẫu ping -c 1 hay SELECT * FROM users chung chung không liên quan bài báo",\n'
+        '  "verification_check": "1-2 câu hoặc lệnh cụ thể để kiểm chứng dự án đã an toàn sau khi vá"\n'
+        "}"
+    )
+
+    user_prompt = (
+        f"Tiêu đề bài báo: {title}\n"
+        f"Công nghệ dự án đang bảo vệ: {stack_note}\n"
+        f"Mã CVE trích xuất từ bài: {', '.join(cves[:10]) if cves else 'Không ghi nhận CVE tường minh'}\n"
+        f"Danh sách IOC độc hại (Score > 80): {ioc_breakdown}\n"
+        f"Kỹ thuật MITRE ATT&CK ánh xạ: {', '.join(mitre_labels) if mitre_labels else 'Đang phân tích'}\n"
+        f"Nội dung bài báo gốc:\n{clean_body}"
+    )
+    return system_prompt, user_prompt
+
+
+def _coerce_str_list(val: Any, limit: int = 5) -> List[str]:
+    items: List[str] = []
+    if isinstance(val, list):
+        raw_items = val
+    elif isinstance(val, str):
+        raw_items = [line.strip(" -*\t•") for line in val.splitlines() if line.strip(" -*\t•")]
+    else:
+        raw_items = []
+    for item in raw_items:
+        s = str(item or "").strip()
+        if s and s not in items:
+            items.append(s[:400])
+        if len(items) >= limit:
+            break
+    return items
+
+
+def _strip_json_fences(raw_text: str) -> str:
+    txt = re.sub(r"<think>.*?</think>\s*", "", raw_text or "", flags=re.DOTALL).strip()
+    fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)```", txt, flags=re.IGNORECASE)
+    if fence_match:
+        txt = fence_match.group(1).strip()
+    start = txt.find("{")
+    end = txt.rfind("}")
+    if start != -1 and end != -1 and end > start:
+        return txt[start : end + 1]
+    return txt
+
+
+def parse_llm_skill_rule_response(
+    raw_content: str,
+    title: str,
+    content: str,
+    mitre_tactics: Sequence[Any],
+    model_used: str,
+    llm_status: str,
+    article_id: str = "",
+    source_name: str = "",
+) -> Tuple[str, Dict[str, Any]]:
+    """Phân tích đầu ra JSON/text từ Local LLM thành tóm tắt UI + bản ghi `learned_skill_rules`."""
+    cves = list(dict.fromkeys(c.upper() for c in re.findall(r"\bCVE-\d{4}-\d{4,7}\b", f"{title} {content}", re.I)))[:8]
+    mitre_labels = _format_mitre_list(mitre_tactics)
+    mitre_str = ", ".join(mitre_labels[:3]) if mitre_labels else "T1190 / Initial Access"
+    is_ai_generated = (llm_status or "").strip() == "live_local_ollama_success"
+
+    clean_raw = re.sub(r"<think>.*?</think>\s*", "", raw_content or "", flags=re.DOTALL).strip()
+    parsed: Optional[Dict[str, Any]] = None
+    if is_ai_generated and clean_raw:
+        candidate = _strip_json_fences(clean_raw)
+        try:
+            obj = json.loads(candidate, strict=False)
+            if isinstance(obj, dict):
+                parsed = obj
+        except Exception:
+            parsed = None
+
+    patterns = classify_attack_patterns(title, content, clean_raw)
+    default_attack_type = patterns[0]["name"] if patterns else (title[:90] or "Mối đe dọa an ninh mạng")
+    default_remediation = (
+        patterns[0]["remediation"]
+        if patterns
+        else "Rà soát các điểm tiếp nhận dữ liệu đầu vào, áp dụng cơ chế kiểm tra đầu vào Fail-Closed và cập nhật bản vá chính thức."
+    )
+
+    if parsed and (
+        str(parsed.get("exploit_mechanism") or "").strip()
+        or parsed.get("code_audit_rules")
+        or parsed.get("remediation_steps")
+    ):
+        attack_type = str(parsed.get("attack_type") or default_attack_type).strip()[:280]
+        affected_components = str(
+            parsed.get("affected_components")
+            or (", ".join(cves) if cves else "Thành phần liên quan theo bài báo CTI")
+        ).strip()[:380]
+        exploit_mechanism = str(parsed.get("exploit_mechanism") or "").strip()
+        if not exploit_mechanism:
+            exploit_mechanism = extract_article_exploit_brief(title, content, clean_raw)
+        code_audit_rules = _coerce_str_list(parsed.get("code_audit_rules"), limit=5)
+        remediation_steps = _coerce_str_list(parsed.get("remediation_steps"), limit=5)
+        secure_code_guidance = str(parsed.get("secure_code_guidance") or "").strip()
+        verification_check = str(
+            parsed.get("verification_check")
+            or "Kiểm tra lại phiên bản phụ thuộc, chạy kiểm thử bảo mật scripts/verify_exploit.py và rà soát log qua scripts/verify_threat.py."
+        ).strip()
+
+        raw_exec = parsed.get("executive_summary")
+        if isinstance(raw_exec, list):
+            ui_summary = "\n".join(f"- {str(x).strip()}" for x in raw_exec if str(x).strip())
+        else:
+            ui_summary = str(raw_exec or "").strip()
+        if not ui_summary:
+            steps_preview = "; ".join(remediation_steps[:2]) or default_remediation
+            ui_summary = (
+                f"- Phân loại tấn công: {attack_type}\n"
+                f"- Thành phần ảnh hưởng: {affected_components}\n"
+                f"- Cơ chế khai thác: {exploit_mechanism}\n"
+                f"- Khuyến nghị khắc phục: {steps_preview}"
+            )
+    elif is_ai_generated and clean_raw:
+        # Local LLM phản hồi dạng text tự do: giữ nguyên tri thức thật của LLM thay vì vứt bỏ
+        attack_type = default_attack_type
+        affected_components = ", ".join(cves) if cves else "Theo phân tích ngữ cảnh từ bài báo CTI"
+        bullets = [
+            re.sub(r"^[\-\*•\d\.\)\s]+", "", ln).strip()
+            for ln in clean_raw.splitlines()
+            if len(ln.strip()) >= 12
+        ]
+        exploit_mechanism = " ".join(bullets[:2])[:900] if bullets else clean_raw[:900]
+        code_audit_rules = [b for b in bullets[1:4]] or [
+            f"Rà soát các thành phần xử lý dữ liệu liên quan đến: {title[:90]}"
+        ]
+        remediation_steps = [b for b in bullets[2:5]] or [default_remediation]
+        secure_code_guidance = ""
+        verification_check = "Chạy scripts/verify_exploit.py và scripts/verify_threat.py để kiểm chứng sau khi vá."
+        ui_summary = clean_raw
+    else:
+        # Offline / Heuristic fallback (gắn cờ rõ ràng không phải LLM sinh)
+        attack_type = default_attack_type
+        affected_components = ", ".join(cves) if cves else "Thành phần theo ngữ cảnh bài báo CTI"
+        exploit_mechanism = extract_article_exploit_brief(title, content)
+        fallback_audits: List[str] = []
+        if patterns:
+            sinks_map = patterns[0].get("sinks_by_lang") or {}
+            for lk in list(sinks_map.keys())[:2]:
+                for tip in sinks_map.get(lk, [])[:1]:
+                    fallback_audits.append(f"[{lk.upper()}] {tip}")
+        if not fallback_audits:
+            fallback_audits = [f"Kiểm tra mã nguồn và cấu hình đối với chiến dịch: {title[:90]}"]
+        code_audit_rules = fallback_audits
+        remediation_steps = [default_remediation]
+        secure_code_guidance = ""
+        verification_check = "Chạy scripts/verify_threat.py và scripts/verify_exploit.py với bộ kiểm thử Fail-Closed."
+        ui_summary = clean_raw or (
+            f"- Cơ chế ghi nhận (Heuristic): {exploit_mechanism}\n"
+            f"- Khắc phục đề xuất: {default_remediation}"
+        )
+
+    rule_record: Dict[str, Any] = {
+        "article_id": (article_id or "").strip(),
+        "article_title": (title or "").strip()[:300],
+        "source_name": (source_name or "").strip()[:120],
+        "model_used": (model_used or "").strip()[:160],
+        "is_ai_generated": bool(is_ai_generated),
+        "attack_type": attack_type,
+        "mitre_technique": mitre_str,
+        "affected_components": affected_components,
+        "exploit_mechanism": exploit_mechanism,
+        "code_audit_rules": code_audit_rules,
+        "remediation_steps": remediation_steps,
+        "secure_code_guidance": secure_code_guidance,
+        "verification_check": verification_check,
+        "cves": cves,
+        "raw_llm_output": clean_raw[:4000],
+    }
+    return ui_summary, rule_record
+
+
+def _parse_json_list_safe(raw_json: Any) -> List[str]:
+    if isinstance(raw_json, list):
+        return [str(x).strip() for x in raw_json if str(x).strip()]
+    if not raw_json or not isinstance(raw_json, str):
+        return []
+    try:
+        data = json.loads(raw_json)
+        if isinstance(data, list):
+            return [str(x).strip() for x in data if str(x).strip()]
+    except Exception:
+        pass
+    return []
+
+
 def _match_ai_run_summary(title: str, runs_list: List[Dict[str, Any]]) -> Tuple[str, str]:
     """Ghép bài báo với bản phân tích LLM đã lưu trong bảng ai_analysis_runs."""
-    t_norm = re.sub(r"[^a-z0-9]+", " ", (title or "").lower()).strip()
+    t_norm = _normalize_title_key(title)
     if not t_norm or not runs_list:
         return "", ""
     t_prefix = t_norm[:36]
     for r in runs_list:
-        ct_norm = re.sub(r"[^a-z0-9]+", " ", (r.get("campaign_title") or "").lower()).strip()
+        ct_norm = _normalize_title_key(r.get("campaign_title") or "")
         if t_prefix and (t_prefix in ct_norm or ct_norm[:36] in t_norm):
             return r.get("defense_summary") or "", r.get("model_used") or ""
     return "", ""
+
+
+def _match_learned_skill_rule(
+    article_id: str,
+    title: str,
+    by_id: Dict[str, Dict[str, Any]],
+    by_title: Dict[str, Dict[str, Any]],
+) -> Optional[Dict[str, Any]]:
+    aid = (article_id or "").strip()
+    if aid and aid in by_id:
+        return by_id[aid]
+    t_norm = _normalize_title_key(title)
+    if not t_norm:
+        return None
+    if t_norm in by_title:
+        return by_title[t_norm]
+    prefix = t_norm[:40]
+    if len(prefix) >= 16:
+        for k, row in by_title.items():
+            if prefix in k or k[:40] in t_norm:
+                return row
+    return None
 
 
 def build_living_skill_knowledge(
@@ -459,14 +737,13 @@ def build_living_skill_knowledge(
     scope_id: str,
     detected_techs: Optional[Sequence[str]] = None,
     runtime_versions: Optional[Dict[str, str]] = None,
-    max_playbooks: int = 12,
+    max_playbooks: int = 15,
 ) -> Dict[str, Any]:
     """
     Tổng hợp toàn bộ tri thức sống từ CSDL SQLite cho một phân hệ & ngăn xếp dự án:
-      - `learned_playbooks`: danh sách lỗ hổng / chiến dịch cụ thể đã học (ưu tiên bài completed & trùng stack/version)
-      - `dynamic_attack_rules`: các nhóm kỹ thuật tấn công thực sự xuất hiện trong các bài đã học
-      - `learned_articles_count`: số bài đã hoàn thành AI phân tích
-      - `markdown_sections`: khối Markdown sinh động để nhúng trực tiếp vào SKILL.md
+      - Ưu tiên tuyệt đối luật do Local AI Agent tự tổng hợp (`learned_skill_rules`)
+      - Đánh dấu rõ nguồn gốc (`AI-SYNTHESIZED • <model>` vs fallback từ bài gốc)
+      - Không chèn khuôn mẫu code `ping`/`SELECT * FROM users` cố định vào `SKILL.md`
     """
     detected_techs = list(detected_techs or [])
     runtime_versions = dict(runtime_versions or {})
@@ -475,6 +752,8 @@ def build_living_skill_knowledge(
     completed_rows: List[Dict[str, Any]] = []
     fallback_rows: List[Dict[str, Any]] = []
     ai_runs: List[Dict[str, Any]] = []
+    learned_rules_by_id: Dict[str, Dict[str, Any]] = {}
+    learned_rules_by_title: Dict[str, Dict[str, Any]] = {}
 
     if db_path and Path(db_path).exists():
         try:
@@ -505,6 +784,23 @@ def build_living_skill_knowledge(
                     ]
                 except Exception:
                     ai_runs = []
+                try:
+                    lr_rows = conn.execute(
+                        "SELECT article_id, article_title, source_name, model_used, is_ai_generated, "
+                        "attack_type, mitre_technique, affected_components, exploit_mechanism, "
+                        "code_audit_rules_json, remediation_steps_json, secure_code_guidance, "
+                        "verification_check, cves_json, created_at_utc "
+                        "FROM learned_skill_rules ORDER BY rule_id DESC LIMIT 120"
+                    ).fetchall()
+                    for lr in lr_rows:
+                        d = dict(lr)
+                        if d.get("article_id"):
+                            learned_rules_by_id[str(d["article_id"])] = d
+                        tk = _normalize_title_key(d.get("article_title") or "")
+                        if tk and tk not in learned_rules_by_title:
+                            learned_rules_by_title[tk] = d
+                except Exception:
+                    pass
         except Exception:
             pass
 
@@ -524,10 +820,17 @@ def build_living_skill_knowledge(
     pattern_agg: Dict[str, Dict[str, Any]] = {}
 
     for r in source_rows:
+        art_id = str(r.get("article_id") or "")
         title = r.get("title") or "Báo cáo CTI"
         content = r.get("content") or ""
         ai_sum, ai_model = _match_ai_run_summary(title, ai_runs)
+        lr = _match_learned_skill_rule(art_id, title, learned_rules_by_id, learned_rules_by_title)
+
         cves = list(dict.fromkeys(c.upper() for c in re.findall(r"\bCVE-\d{4}-\d{4,7}\b", title + " " + content, re.I)))
+        if lr:
+            for lc in _parse_json_list_safe(lr.get("cves_json")):
+                if lc.upper() not in cves:
+                    cves.append(lc.upper())
 
         match_level = "NONE"
         match_detail = ""
@@ -545,10 +848,45 @@ def build_living_skill_knowledge(
                 )
 
         patterns = classify_attack_patterns(title, content, ai_sum)
-        brief = extract_article_exploit_brief(title, content, ai_sum)
+
+        if lr:
+            is_ai_gen = bool(lr.get("is_ai_generated"))
+            rule_model = lr.get("model_used") or ai_model
+            attack_type = (lr.get("attack_type") or "").strip() or (patterns[0]["name"] if patterns else title[:85])
+            mitre_line = (lr.get("mitre_technique") or "").strip() or (patterns[0]["mitre"] if patterns else "T1190")
+            affected_components = (lr.get("affected_components") or "").strip() or (", ".join(cves[:4]) if cves else "Theo ngữ cảnh bài báo")
+            exploit_mechanism = (lr.get("exploit_mechanism") or "").strip() or extract_article_exploit_brief(title, content, ai_sum)
+            code_audit_rules = _parse_json_list_safe(lr.get("code_audit_rules_json"))
+            remediation_steps = _parse_json_list_safe(lr.get("remediation_steps_json"))
+            secure_code_guidance = (lr.get("secure_code_guidance") or "").strip()
+            verification_check = (lr.get("verification_check") or "").strip()
+        else:
+            is_ai_gen = bool(ai_sum and "live_local_ollama" in (ai_model or "").lower())
+            rule_model = ai_model
+            attack_type = patterns[0]["name"] if patterns else title[:85]
+            mitre_line = ", ".join(dict.fromkeys(p["mitre"] for p in patterns)) if patterns else "T1190"
+            affected_components = ", ".join(cves[:4]) if cves else (match_detail or "Thành phần liên quan trong phân hệ")
+            exploit_mechanism = extract_article_exploit_brief(title, content, ai_sum)
+            code_audit_rules = []
+            if patterns:
+                sinks_map = patterns[0].get("sinks_by_lang") or {}
+                chosen_langs = [lk for lk in proj_lang_keys if lk in sinks_map] or list(sinks_map.keys())[:2]
+                for lk in chosen_langs:
+                    for tip in sinks_map.get(lk, []):
+                        code_audit_rules.append(f"[{lk.upper()}] {tip}")
+            remediation_steps = [patterns[0]["remediation"]] if patterns else [
+                "Đối chiếu mã nguồn liên quan, cập nhật bản vá chính thức và kiểm chứng bằng scripts/verify_threat.py."
+            ]
+            secure_code_guidance = ""
+            verification_check = "Chạy scripts/verify_threat.py và scripts/verify_exploit.py để xác nhận không còn bề mặt khai thác."
+
+        if not code_audit_rules:
+            code_audit_rules = [f"Kiểm tra mã nguồn và cấu hình đối với lỗ hổng/chiến dịch: {title[:90]}"]
+        if not remediation_steps:
+            remediation_steps = ["Cập nhật thành phần bị ảnh hưởng lên phiên bản vá mới nhất và áp dụng Fail-Closed validation."]
 
         entry = {
-            "article_id": r.get("article_id") or "",
+            "article_id": art_id,
             "title": title,
             "source": r.get("source_name") or "OSINT CTI",
             "date": str(r.get("sort_ts") or r.get("published_date") or "")[:10],
@@ -557,10 +895,19 @@ def build_living_skill_knowledge(
             "match_level": match_level,
             "match_detail": match_detail,
             "attack_patterns": [p["name"] for p in patterns],
-            "mitre_ids": list(dict.fromkeys(p["mitre"] for p in patterns)),
-            "brief": brief,
-            "remediation": patterns[0]["remediation"] if patterns else "Đối chiếu mã nguồn liên quan, cập nhật phiên bản vá mới nhất và chạy scripts/verify_threat.py.",
-            "ai_model": ai_model,
+            "mitre_ids": list(dict.fromkeys(p["mitre"] for p in patterns)) or [mitre_line],
+            "mitre_technique": mitre_line,
+            "attack_type": attack_type,
+            "affected_components": affected_components,
+            "exploit_mechanism": exploit_mechanism,
+            "brief": exploit_mechanism,
+            "code_audit_rules": code_audit_rules,
+            "remediation_steps": remediation_steps,
+            "remediation": remediation_steps[0],
+            "secure_code_guidance": secure_code_guidance,
+            "verification_check": verification_check,
+            "is_ai_generated": is_ai_gen,
+            "ai_model": rule_model,
         }
         enriched_entries.append(entry)
 
@@ -587,9 +934,12 @@ def build_living_skill_knowledge(
             elif match_level == "STACK_ONLY":
                 agg["has_stack_match"] = True
 
+    ai_synthesized_rules_count = sum(1 for e in enriched_entries if e.get("is_ai_generated"))
+
     enriched_entries.sort(
         key=lambda e: (
             2 if e["match_level"] == "EXACT_VERSION" else (1 if e["match_level"] == "STACK_ONLY" else 0),
+            1 if e["is_ai_generated"] else 0,
             1 if e["status"] == "completed" else 0,
             1 if e["cves"] else 0,
             e["date"],
@@ -609,73 +959,82 @@ def build_living_skill_knowledge(
     )
 
     md_lines: List[str] = []
-
-    md_lines.append("## PHẦN 1: LUẬT KIỂM TOÁN MÃ NGUỒN TIẾN HÓA TỪ CÁC KỸ THUẬT TẤN CÔNG ĐÃ HỌC")
-    md_lines.append("")
-    if sorted_patterns:
-        mode_note = (
-            f"Tổng hợp động từ **{len(completed_rows)} bài báo đã được AI phân tích** (chỉ kích hoạt các luật tấn công thực sự xuất hiện trong kho CTI)."
-            if completed_rows
-            else f"Khởi tạo động từ **{len(source_rows)} bài báo mới nhất trong phân hệ `{scope_id}`** (tự động mở rộng thêm sau mỗi bài AI học xong)."
-        )
-        md_lines.append(f"> {mode_note}")
-        md_lines.append("")
-
-        for idx, agg in enumerate(sorted_patterns[:8], 1):
-            p = agg["pattern"]
-            sev_tag = (
-                "ƯU TIÊN CAO - TRÙNG PHIÊN BẢN DỰ ÁN"
-                if agg["has_exact_match"]
-                else ("LIÊN QUAN TRỰC TIẾP STACK DỰ ÁN" if agg["has_stack_match"] else "PHÒNG NGỪA CHỦ ĐỘNG THEO PHÂN HỆ")
-            )
-            cve_part = f" • CVE tiêu biểu: `{', '.join(agg['cves'][:5])}`" if agg["cves"] else ""
-            md_lines.append(f"### 1.{idx}. {p['name']} [{sev_tag}]")
-            md_lines.append(f"- **MITRE ATT&CK:** `{p['mitre']}`")
-            md_lines.append(f"- **Tần suất tri thức CTI:** Ghi nhận trong **{agg['article_count']} bài báo**{cve_part}")
-            md_lines.append(f"- **Chiến dịch dẫn chứng:** {'; '.join(agg['sample_titles'][:3])}")
-
-            sinks_map = p.get("sinks_by_lang") or {}
-            chosen_langs = [lk for lk in proj_lang_keys if lk in sinks_map]
-            if not chosen_langs:
-                chosen_langs = list(sinks_map.keys())[:2]
-            md_lines.append("- **Checklist AI Coding Agent bắt buộc rà soát trong mã nguồn:**")
-            for lk in chosen_langs:
-                for sink_tip in sinks_map.get(lk, []):
-                    md_lines.append(f"  - [{lk.upper()}] {sink_tip}")
-            md_lines.append(f"- **Hướng dẫn khắc phục chuẩn:** {p['remediation']}")
-            md_lines.append("")
-    else:
-        md_lines.append("Chưa có bài báo phân tích trong kho SQLite. Hệ thống sẽ tự động bổ sung luật tấn công ngay sau bài đầu tiên hoàn tất.")
-        md_lines.append("")
-
-    md_lines.append("## PHẦN 2: HỒ SƠ LỖ HỔNG CVE & CHIẾN DỊCH TẤN CÔNG THỰC TẾ ĐÃ HỌC")
+    md_lines.append("## PHẦN 1: LUẬT PHÒNG THỦ DO LOCAL AI AGENT TỰ TỔNG HỢP TỪ TỪNG BÀI BÁO CTI")
     md_lines.append("")
     if top_playbooks:
+        md_lines.append(
+            f"> Tổng hợp từ **{ai_synthesized_rules_count} luật do Local AI LLM tự sinh** trên tổng số **{len(completed_rows)} bài đã học** "
+            f"(thuộc `{scope_id}`, không dùng khuôn mẫu code gán cứng; mỗi bài báo đã học tạo ra một luật kiểm toán & vá lỗi riêng biệt)."
+        )
+        md_lines.append("")
+
         for idx, pb in enumerate(top_playbooks, 1):
             if pb["match_level"] == "EXACT_VERSION":
-                badge = f"[CẢNH BÁO ĐỎ - TRÙNG PHIÊN BẢN: {pb['match_detail']}]"
+                match_badge = f"[CẢNH BÁO ĐỎ - TRÙNG PHIÊN BẢN: {pb['match_detail']}]"
             elif pb["match_level"] == "STACK_ONLY":
-                badge = f"[CẢNH BÁO VÀNG - LIÊN QUAN STACK: {pb['match_detail']}]"
+                match_badge = f"[CẢNH BÁO VÀNG - LIÊN QUAN STACK: {pb['match_detail']}]"
             else:
-                badge = "[TRI THỨC PHÂN HỆ]"
+                match_badge = "[TRI THỨC PHÂN HỆ]"
 
-            st_label = "Đã AI thẩm định" if pb["status"] == "completed" else "Mới thu thập"
+            provenance_tag = (
+                f"AI-SYNTHESIZED • {pb['ai_model'] or 'Local LLM'}"
+                if pb["is_ai_generated"]
+                else "TRÍCH XUẤT TỪ BÀI GỐC (CHỜ LOCAL LLM)"
+            )
             cve_line = f"`{', '.join(pb['cves'])}`" if pb["cves"] else "`Chưa gắn mã CVE (Kỹ thuật/Chiến dịch mới)`"
-            tech_line = ", ".join(pb["attack_patterns"]) if pb["attack_patterns"] else "Tấn công ứng dụng / hạ tầng"
+            heading_name = pb["attack_type"] or pb["title"]
 
-            md_lines.append(f"### 2.{idx}. {pb['title']} {badge}")
-            md_lines.append(f"- **Nguồn & Thời gian:** `{pb['source']}` ({pb['date'] or 'N/A'}) • Trạng thái: **{st_label}**")
-            md_lines.append(f"- **Mã CVE liên quan:** {cve_line}")
-            md_lines.append(f"- **Nhóm kỹ thuật khai thác:** {tech_line}")
-            md_lines.append(f"- **Cơ chế tấn công & Ngữ cảnh thực tế:** {pb['brief']}")
-            md_lines.append(f"- **Hành động rà soát cho AI Agent:** {pb['remediation']}")
+            md_lines.append(f"### 1.{idx}. {heading_name} {match_badge}")
+            md_lines.append(
+                f"- **Nguồn sinh luật:** `{provenance_tag}` &bull; **Bài gốc:** {pb['title']} (`{pb['source']}`, {pb['date'] or 'N/A'})"
+            )
+            md_lines.append(
+                f"- **Thành phần / Phiên bản ảnh hưởng:** {pb['affected_components']} &bull; **CVE:** {cve_line} &bull; **MITRE:** `{pb['mitre_technique']}`"
+            )
+            md_lines.append(f"- **Cơ chế tấn công thực tế:** {pb['exploit_mechanism']}")
+            md_lines.append("- **Quy tắc kiểm toán mã nguồn (Code Audit Checklist):**")
+            for audit_item in pb["code_audit_rules"]:
+                md_lines.append(f"  - {audit_item}")
+            md_lines.append("- **Hướng dẫn vá & gia cố cụ thể:**")
+            for rem_item in pb["remediation_steps"]:
+                md_lines.append(f"  - {rem_item}")
+            if pb["secure_code_guidance"]:
+                code_lang = proj_lang_keys[0] if proj_lang_keys else ""
+                md_lines.append("- **Mẫu vá / Cấu hình đề xuất cho bài này:**")
+                md_lines.append(f"```{code_lang}")
+                md_lines.append(pb["secure_code_guidance"])
+                md_lines.append("```")
+            if pb["verification_check"]:
+                md_lines.append(f"- **Kiểm chứng sau khi vá:** {pb['verification_check']}")
             md_lines.append("")
     else:
-        md_lines.append("Chưa có chiến dịch nào được nạp vào hồ sơ.")
+        md_lines.append("Chưa có bài báo phân tích trong kho SQLite. Ngay sau khi Local AI Agent hoàn tất bài báo đầu tiên, luật kiểm toán mã nguồn riêng cho bài đó sẽ được chèn trực tiếp vào đây.")
+        md_lines.append("")
+
+    md_lines.append("## PHẦN 2: MA TRẬN NHÓM KỸ THUẬT TẤN CÔNG ĐÃ GHI NHẬN (TỔNG QUAN PHÂN HỆ)")
+    md_lines.append("")
+    if sorted_patterns:
+        md_lines.append("| Nhóm kỹ thuật tấn công | MITRE ATT&CK | Số bài ghi nhận | CVE tiêu biểu | Mức liên quan dự án |")
+        md_lines.append("| :--- | :--- | :---: | :--- | :--- |")
+        for agg in sorted_patterns[:10]:
+            p = agg["pattern"]
+            rel_label = (
+                "Cảnh báo đỏ - Trùng phiên bản"
+                if agg["has_exact_match"]
+                else ("Liên quan stack dự án" if agg["has_stack_match"] else "Phòng ngừa theo phân hệ")
+            )
+            cve_col = f"`{', '.join(agg['cves'][:4])}`" if agg["cves"] else "-"
+            md_lines.append(
+                f"| {p['name']} | `{p['mitre']}` | {agg['article_count']} | {cve_col} | {rel_label} |"
+            )
+        md_lines.append("")
+    else:
+        md_lines.append("Chưa có nhóm kỹ thuật nào được tổng hợp.")
         md_lines.append("")
 
     return {
         "learned_articles_count": len(completed_rows),
+        "ai_synthesized_rules_count": ai_synthesized_rules_count,
         "total_considered_articles": len(source_rows),
         "project_language_keys": proj_lang_keys,
         "dynamic_attack_rules": [

@@ -596,15 +596,158 @@ def test_dynamic_living_skill_md_reflects_learned_attacks_and_filters_languages(
         assert "Supply-Chain" in skill_txt
         assert "Lỗ hổng GeoDjango Form Validation" in skill_txt
 
-        # Only Python & JavaScript remediation snippets should appear for Python + React stack
+        # Only Python & JavaScript example pointers should appear for Python + React stack, with zero hardcoded ping/SELECT boilerplate
         assert "Python (FastAPI / Flask / Django)" in skill_txt
         assert "JavaScript / TypeScript (Node.js & Express)" in skill_txt
         assert "Java (Spring Boot" not in skill_txt
         assert "PHP (Modern PHP" not in skill_txt
         assert "C# / .NET" not in skill_txt
+        assert "ping -c 1" not in skill_txt
+        assert "SELECT id, username, email FROM users" not in skill_txt
+        assert "systemctl restart" not in skill_txt
 
         playbooks_json = json.loads((bundle / "references" / "learned_attack_playbooks.json").read_text(encoding="utf-8"))
         assert playbooks_json["learned_articles_count"] == 2
         assert len(playbooks_json["dynamic_attack_rules"]) >= 2
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_llm_synthesized_skill_rule_persists_and_eliminates_hardcoded_boilerplate(monkeypatch):
+    import json
+    import sqlite3
+    import cti_crawler_service
+    import skill_bundle_packager
+    from dynamic_skill_knowledge import (
+        build_agent_skill_synthesis_prompts,
+        parse_llm_skill_rule_response,
+    )
+
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        test_db = tmp / "llm_skill.sqlite"
+        with sqlite3.connect(test_db) as conn:
+            conn.execute("""
+                CREATE TABLE articles_archive (
+                    article_id TEXT PRIMARY KEY,
+                    source_name TEXT,
+                    title TEXT,
+                    url TEXT,
+                    published_date TEXT,
+                    sort_ts TEXT,
+                    is_historical INTEGER,
+                    content TEXT,
+                    fetched_at_utc TEXT,
+                    status TEXT,
+                    processing_time_sec REAL,
+                    last_analyzed_at TEXT
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE ioc_knowledge_base (
+                    ioc_value TEXT PRIMARY KEY,
+                    ioc_type TEXT,
+                    reputation_score INTEGER,
+                    is_malicious INTEGER,
+                    vt_ratio TEXT,
+                    abuse_score INTEGER,
+                    shodan_ports TEXT,
+                    source_title TEXT,
+                    updated_at_utc TEXT
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE ai_analysis_runs (
+                    run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    run_mode TEXT,
+                    campaign_title TEXT,
+                    model_used TEXT,
+                    total_iocs INTEGER,
+                    malicious_iocs INTEGER,
+                    ai_plan TEXT,
+                    ai_reasoning TEXT,
+                    defense_summary TEXT,
+                    created_at_utc TEXT
+                )
+            """)
+            conn.execute(
+                "INSERT INTO articles_archive VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 'completed', 8.4, '2026-12-05 16:00:00')",
+                (
+                    "art-geodjango-99",
+                    "TheHackerNews",
+                    "Django4Shell RCE in GeoDjango Geometry Validation",
+                    "https://example.com/geodjango-rce",
+                    "2026-12-02",
+                    "2026-12-02 20:30:00",
+                    "CVE-2026-124827 allows attackers to abuse malformed EWKT geometry payloads in GeoDjango forms on Python 3.11.",
+                    "2026-12-05T16:00:00Z",
+                ),
+            )
+            conn.commit()
+
+        sys_p, usr_p = build_agent_skill_synthesis_prompts(
+            title="Django4Shell RCE in GeoDjango Geometry Validation",
+            content="CVE-2026-124827 allows EWKT geometry injection.",
+            malicious_iocs=[],
+            mitre_tactics=[],
+            target_stack="Python 3.11.9, React 18.2.0",
+        )
+        assert "code_audit_rules" in sys_p
+        assert "Python 3.11.9" in usr_p
+
+        simulated_ollama_json = """```json
+{
+  "executive_summary": "- Lỗ hổng CVE-2026-124827 trong GeoDjango EWKT parser.\\n- Cần chặn chuỗi EWKT dị thường trước khi gọi GEOSGeometry.",
+  "attack_type": "GeoDjango EWKT Geometry Validation RCE",
+  "affected_components": "Django / GeoDjango (CVE-2026-124827) trên Python 3.11",
+  "exploit_mechanism": "Kẻ tấn công gửi chuỗi EWKT chứa SRID độc hại vào form validation khiến tầng GEOS thực thi mã ngoài ý muốn.",
+  "code_audit_rules": [
+    "Grep toàn bộ clean_* và GEOSGeometry( nhận chuỗi thô từ GeometryField",
+    "Kiểm tra phiên bản Django trong requirements.txt / pyproject.toml"
+  ],
+  "remediation_steps": [
+    "Nâng cấp Django lên bản vá mới nhất cho CVE-2026-124827",
+    "Bổ sung regex whitelist định dạng WKT/GeoJSON trước GEOSGeometry()"
+  ],
+  "secure_code_guidance": "from django.contrib.gis.geos import GEOSGeometry\\nALLOWED_WKT = re.compile(r'^(POINT|POLYGON)\\\\([0-9.,\\\\s-]+\\\\)$')\\nif not ALLOWED_WKT.match(raw_geom): raise ValidationError('EWKT không hợp lệ')",
+  "verification_check": "Gửi payload EWKT chứa ; hoặc SRID=-1 để xác nhận trả về HTTP 400"
+}
+```"""
+
+        ui_sum, rule_rec = parse_llm_skill_rule_response(
+            raw_content=simulated_ollama_json,
+            title="Django4Shell RCE in GeoDjango Geometry Validation",
+            content="CVE-2026-124827 EWKT geometry RCE",
+            mitre_tactics=[],
+            model_used="LOCAL OLLAMA (qwen2.5:7b • AMD RX 6600)",
+            llm_status="live_local_ollama_success",
+            article_id="art-geodjango-99",
+            source_name="TheHackerNews",
+        )
+        assert "GeoDjango EWKT" in ui_sum
+        assert rule_rec["is_ai_generated"] is True
+        cti_crawler_service.save_learned_skill_rule_to_db(rule_rec, db_path=test_db)
+
+        monkeypatch.setattr(skill_bundle_packager, "DB_PATH", test_db)
+        out_root = tmp / "skills_out"
+        bundle = skill_bundle_packager.package_master_scope_skill(
+            scope_id="SCOPE_WEB",
+            detected_techs=["Python (3)", "React"],
+            output_root=out_root,
+            runtime_versions={"Python": "3.11.9", "React": "18.2.0"},
+        )
+
+        skill_txt = (bundle / "SKILL.md").read_text(encoding="utf-8")
+        manifest_data = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
+        assert manifest_data["ai_synthesized_rules_count"] >= 1
+        assert "AI-SYNTHESIZED" in skill_txt
+        assert "qwen2.5:7b" in skill_txt
+        assert "GeoDjango EWKT Geometry Validation RCE" in skill_txt
+        assert "ALLOWED_WKT" in skill_txt
+        assert "Grep toàn bộ clean_* và GEOSGeometry(" in skill_txt
+        assert "Gửi payload EWKT chứa ; hoặc SRID=-1" in skill_txt
+        assert "ping -c 1" not in skill_txt
+        assert "SELECT id, username, email FROM users" not in skill_txt
+        assert (bundle / "examples" / "patched_secure_sample.py").exists()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

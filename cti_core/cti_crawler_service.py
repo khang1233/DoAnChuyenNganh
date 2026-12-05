@@ -17,6 +17,7 @@ CAM KẾT:
 import email.utils
 import hashlib
 import html
+import json
 import re
 import sqlite3
 import xml.etree.ElementTree as ET
@@ -297,6 +298,29 @@ def _init_archive_db() -> None:
                 ai_plan TEXT,
                 ai_reasoning TEXT,
                 defense_summary TEXT,
+                created_at_utc TEXT
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS learned_skill_rules (
+                rule_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                article_id TEXT UNIQUE,
+                article_title TEXT,
+                source_name TEXT,
+                model_used TEXT,
+                is_ai_generated INTEGER DEFAULT 0,
+                attack_type TEXT,
+                mitre_technique TEXT,
+                affected_components TEXT,
+                exploit_mechanism TEXT,
+                code_audit_rules_json TEXT,
+                remediation_steps_json TEXT,
+                secure_code_guidance TEXT,
+                verification_check TEXT,
+                cves_json TEXT,
+                raw_llm_output TEXT,
                 created_at_utc TEXT
             )
             """
@@ -1461,6 +1485,98 @@ def save_ai_analysis_run_to_db(
                 (ai_plan or "")[:4000],
                 (ai_reasoning or "")[:4000],
                 (defense_summary or "")[:8000],
+                now_str,
+            ),
+        )
+        conn.commit()
+
+
+def save_learned_skill_rule_to_db(rule: Dict[str, Any], db_path: Optional[Path] = None) -> None:
+    """Lưu luật kỹ năng tác tử (do AI tổng hợp hoặc fallback) vào SQLite `learned_skill_rules`."""
+    target_db = Path(db_path) if db_path else ARCHIVE_DB_PATH
+    if db_path is None:
+        _init_archive_db()
+    else:
+        target_db.parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(target_db) as init_conn:
+            init_conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS learned_skill_rules (
+                    rule_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    article_id TEXT UNIQUE,
+                    article_title TEXT,
+                    source_name TEXT,
+                    model_used TEXT,
+                    is_ai_generated INTEGER DEFAULT 0,
+                    attack_type TEXT,
+                    mitre_technique TEXT,
+                    affected_components TEXT,
+                    exploit_mechanism TEXT,
+                    code_audit_rules_json TEXT,
+                    remediation_steps_json TEXT,
+                    secure_code_guidance TEXT,
+                    verification_check TEXT,
+                    cves_json TEXT,
+                    raw_llm_output TEXT,
+                    created_at_utc TEXT
+                )
+                """
+            )
+            init_conn.commit()
+
+    title = str(rule.get("article_title") or "").strip()
+    art_id = str(rule.get("article_id") or "").strip()
+    if not art_id:
+        art_id = f"title-{hashlib.sha1(title.lower().encode('utf-8', errors='ignore')).hexdigest()[:12]}"
+
+    now_str = str(rule.get("created_at_utc") or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
+    code_audit_rules = rule.get("code_audit_rules") or []
+    remediation_steps = rule.get("remediation_steps") or []
+    cves = rule.get("cves") or []
+
+    with sqlite3.connect(target_db) as conn:
+        conn.execute(
+            """
+            INSERT INTO learned_skill_rules (
+                article_id, article_title, source_name, model_used, is_ai_generated,
+                attack_type, mitre_technique, affected_components, exploit_mechanism,
+                code_audit_rules_json, remediation_steps_json, secure_code_guidance,
+                verification_check, cves_json, raw_llm_output, created_at_utc
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(article_id) DO UPDATE SET
+                article_title = excluded.article_title,
+                source_name = excluded.source_name,
+                model_used = excluded.model_used,
+                is_ai_generated = excluded.is_ai_generated,
+                attack_type = excluded.attack_type,
+                mitre_technique = excluded.mitre_technique,
+                affected_components = excluded.affected_components,
+                exploit_mechanism = excluded.exploit_mechanism,
+                code_audit_rules_json = excluded.code_audit_rules_json,
+                remediation_steps_json = excluded.remediation_steps_json,
+                secure_code_guidance = excluded.secure_code_guidance,
+                verification_check = excluded.verification_check,
+                cves_json = excluded.cves_json,
+                raw_llm_output = excluded.raw_llm_output,
+                created_at_utc = excluded.created_at_utc
+            """,
+            (
+                art_id,
+                title[:300],
+                str(rule.get("source_name") or "")[:120],
+                str(rule.get("model_used") or "")[:160],
+                1 if rule.get("is_ai_generated") else 0,
+                str(rule.get("attack_type") or "")[:300],
+                str(rule.get("mitre_technique") or "")[:200],
+                str(rule.get("affected_components") or "")[:400],
+                str(rule.get("exploit_mechanism") or "")[:2000],
+                json.dumps(list(code_audit_rules), ensure_ascii=False),
+                json.dumps(list(remediation_steps), ensure_ascii=False),
+                str(rule.get("secure_code_guidance") or "")[:3000],
+                str(rule.get("verification_check") or "")[:800],
+                json.dumps(list(cves), ensure_ascii=False),
+                str(rule.get("raw_llm_output") or "")[:6000],
                 now_str,
             ),
         )

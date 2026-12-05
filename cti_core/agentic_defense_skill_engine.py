@@ -550,6 +550,7 @@ def build_agentic_defense_skill_package(
     scan_cadence: Optional[str] = None,
     detected_techs: Optional[List[str]] = None,
     runtime_versions: Optional[Dict[str, str]] = None,
+    ai_synthesized_rule: Optional[Dict[str, Any]] = None,
 ) -> str:
     """
     Đóng gói tri thức phòng thủ thành một bộ Agentic Defense Skill hoàn chỉnh (chuẩn SKILL.md),
@@ -650,31 +651,73 @@ def build_agentic_defense_skill_package(
         "> [!IMPORTANT]",
         "> Gói kỹ năng Agentic Skill tự tiến hóa — trích xuất trực tiếp **cơ chế khai thác**, **mã CVE**, **điểm nóng cần rà soát trong mã nguồn** và **quy trình kiểm thử Fail-Closed** từ bài báo gốc.",
         "",
-        "## PHẦN 1: PHÂN TÍCH KỸ THUẬT KHAI THÁC & CÁCH PHÒNG TRÁNH THỰC TẾ",
-        "",
-        f"- **Phân hệ áp dụng:** `{scope_meta['name']}` ({scope_meta['persona']})",
-        f"- **Mã CVE liên quan:** `{cve_str}`",
-        f"- **Cơ chế tấn công tóm tắt từ bài báo:** {exploit_brief}",
-        f"- **Chu kỳ quét cập nhật:** `{cadence_str}` • **Độ tin cậy xAI:** `{trust_score_val} / 100`",
-        "",
     ]
+    lines.append("## PHẦN 1: LUẬT KIỂM TOÁN & VÁ LỖ HỔNG CHO BÀI BÁO NÀY")
+    lines.append("")
 
-    if attack_patterns:
-        lines.append("### Kỹ thuật tấn công nhận diện & Checklist kiểm toán mã nguồn:")
-        for pidx, pat in enumerate(attack_patterns, 1):
-            lines.append(f"#### {pidx}. {pat['name']} (`{pat['mitre']}`)")
-            sinks_map = pat.get("sinks_by_lang") or {}
-            chosen = [lk for lk in lang_keys if lk in sinks_map] or list(sinks_map.keys())[:2]
-            for lk in chosen:
-                for tip in sinks_map.get(lk, []):
-                    lines.append(f"- **[{lk.upper()}]** {tip}")
-            lines.append(f"- **Hướng dẫn khắc phục chuẩn:** {pat['remediation']}")
+    if ai_synthesized_rule and (ai_synthesized_rule.get("exploit_mechanism") or ai_synthesized_rule.get("code_audit_rules")):
+        is_ai = bool(ai_synthesized_rule.get("is_ai_generated"))
+        prov = (
+            f"AI-SYNTHESIZED • {ai_synthesized_rule.get('model_used') or 'Local LLM'}"
+            if is_ai
+            else f"TRÍCH XUẤT TỪ BÀI GỐC ({ai_synthesized_rule.get('model_used') or 'Heuristic'})"
+        )
+        lines.extend([
+            f"- **Nguồn sinh luật:** `{prov}`",
+            f"- **Phân hệ áp dụng:** `{scope_meta['name']}` ({scope_meta['persona']})",
+            f"- **Loại tấn công:** {ai_synthesized_rule.get('attack_type') or report_title[:85]}",
+            f"- **Thành phần ảnh hưởng:** {ai_synthesized_rule.get('affected_components') or cve_str}",
+            f"- **Mã CVE liên quan:** `{cve_str}` &bull; **MITRE:** `{ai_synthesized_rule.get('mitre_technique') or 'T1190'}`",
+            f"- **Cơ chế tấn công thực tế:** {ai_synthesized_rule.get('exploit_mechanism') or exploit_brief}",
+            f"- **Chu kỳ quét cập nhật:** `{cadence_str}` &bull; **Độ tin cậy xAI:** `{trust_score_val} / 100`",
+            "",
+            "### Quy tắc kiểm toán mã nguồn (Code Audit Checklist):",
+        ])
+        for ar in ai_synthesized_rule.get("code_audit_rules") or []:
+            lines.append(f"- {ar}")
+        lines.append("")
+        lines.append("### Hướng dẫn vá & gia cố cụ thể:")
+        for rm in ai_synthesized_rule.get("remediation_steps") or []:
+            lines.append(f"- {rm}")
+        lines.append("")
+        guidance = (ai_synthesized_rule.get("secure_code_guidance") or "").strip()
+        if guidance:
+            code_lang = lang_keys[0] if lang_keys else ""
+            lines.extend([
+                "### Mẫu vá / Cấu hình đề xuất cho bài báo này:",
+                f"```{code_lang}",
+                guidance,
+                "```",
+                "",
+            ])
+        ver_chk = (ai_synthesized_rule.get("verification_check") or "").strip()
+        if ver_chk:
+            lines.append(f"- **Kiểm chứng sau khi vá:** {ver_chk}")
             lines.append("")
     else:
         lines.extend([
-            "- **Khuyến nghị hành động:** Rà soát các hàm nhạy cảm liên quan đến xử lý đầu vào và nâng cấp các thành phần phần mềm bị ảnh hưởng lên bản vá mới nhất.",
+            f"- **Phân hệ áp dụng:** `{scope_meta['name']}` ({scope_meta['persona']})",
+            f"- **Mã CVE liên quan:** `{cve_str}`",
+            f"- **Cơ chế tấn công tóm tắt từ bài báo:** {exploit_brief}",
+            f"- **Chu kỳ quét cập nhật:** `{cadence_str}` • **Độ tin cậy xAI:** `{trust_score_val} / 100`",
             "",
         ])
+        if attack_patterns:
+            lines.append("### Kỹ thuật tấn công nhận diện & Checklist kiểm toán mã nguồn:")
+            for pidx, pat in enumerate(attack_patterns, 1):
+                lines.append(f"#### {pidx}. {pat['name']} (`{pat['mitre']}`)")
+                sinks_map = pat.get("sinks_by_lang") or {}
+                chosen = [lk for lk in lang_keys if lk in sinks_map] or list(sinks_map.keys())[:2]
+                for lk in chosen:
+                    for tip in sinks_map.get(lk, []):
+                        lines.append(f"- **[{lk.upper()}]** {tip}")
+                lines.append(f"- **Hướng dẫn khắc phục chuẩn:** {pat['remediation']}")
+                lines.append("")
+        else:
+            lines.extend([
+                "- **Khuyến nghị hành động:** Rà soát các hàm nhạy cảm liên quan đến xử lý đầu vào và nâng cấp các thành phần phần mềm bị ảnh hưởng lên bản vá mới nhất.",
+                "",
+            ])
 
     lines.extend([
         "## PHẦN 2: ĐẶC TẢ NHẬN DIỆN & THỰC THI TRONG GÓI SKILL",
@@ -700,7 +743,9 @@ def build_agentic_defense_skill_package(
         "# python scripts/verify_exploit.py http://127.0.0.1:8766",
         "```",
         "",
-        generate_multi_lang_markdown_sop(detected_techs=detected_techs, runtime_versions=runtime_versions),
+        "## PHẦN 4: TỆP MẪU THAM CHIẾU (`examples/`)",
+        "",
+        f"- Các mẫu fixture đối chiếu trên đĩa nằm tại `examples/` (lọc theo stack dự án: `{', '.join(lang_keys) if lang_keys else 'python, javascript'}`); mã vá cụ thể cho bài báo này được trình bày trực tiếp ở Phần 1.",
         "",
         "## PHẦN 6: GIẢI TRÌNH MINH BẠCH xAI (EXPLAINABLE AI & ATTRIBUTION AUDIT)",
         "",
