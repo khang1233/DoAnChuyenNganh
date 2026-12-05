@@ -1479,11 +1479,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <!-- MỤC 0: WIZARD QUY TRÌNH PHÒNG THỦ TỰ HÀNH 5 BƯỚC              -->
     <!-- ============================================================== -->
     <section class="CyberBox" id="sec-wizard" style="margin-bottom:24px; border:2px solid #3b82f6; background:#ffffff; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
-      <div id="wizardBoxLegend" class="BoxLegend" style="background:#2563eb; color:#ffffff; font-weight:700; padding:4px 14px; border-radius:4px; font-size:12px; letter-spacing:0.04em;">
-        WIZARD QUY TRÌNH PHÒNG THỦ TÁC TỬ TỰ HÀNH (6 BƯỚC KHÉP KÍN)
+      <div id="wizardBoxLegend" class="BoxLegend" style="background:#2563eb; color:#ffffff; font-weight:700; padding:4px 14px; border-radius:4px; font-size:12px;">
+        Quy trình thiết lập phòng thủ tác tử (5 bước)
       </div>
 
-      <!-- Stepper Nav Bar (6 Bước mạch lạc) -->
+      <!-- Stepper Nav Bar (5 Bước mạch lạc) -->
       <div id="wizardStepperNav" style="display:flex; justify-content:space-between; align-items:center; margin:16px 0 24px 0; background:#f8fafc; padding:12px 18px; border-radius:8px; border:1px solid #e2e8f0; flex-wrap:wrap; gap:8px;">
         <div id="stepBadge1" class="WizardStepBadge active" style="font-weight:700; padding:6px 12px; border-radius:20px; font-size:11.5px; background:#2563eb; color:#ffffff;">
           1. Chọn Model AI &amp; Phần Cứng
@@ -1502,11 +1502,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         </div>
         <span style="color:#94a3b8; font-weight:bold;">&rarr;</span>
         <div id="stepBadge5" class="WizardStepBadge" style="font-weight:600; padding:6px 12px; border-radius:20px; font-size:11.5px; background:#e2e8f0; color:#475569;">
-          5. Cào Báo &amp; Sinh Kỹ Năng
-        </div>
-        <span style="color:#94a3b8; font-weight:bold;">&rarr;</span>
-        <div id="stepBadge6" class="WizardStepBadge" style="font-weight:600; padding:6px 12px; border-radius:20px; font-size:11.5px; background:#e2e8f0; color:#475569;">
-          6. Vá &amp; Kiểm Thử
+          5. Giám sát &amp; đồng bộ Skill live
         </div>
       </div>
 
@@ -1909,107 +1905,28 @@ HTML_PAGE = r"""<!DOCTYPE html>
       </div>
 
       <!-- ============================================================== -->
-      <!-- BƯỚC 5: CÀO BÁO & TỰ ĐỘNG NÂNG CẤP KỸ NĂNG TÁC TỬ SỐNG (LIVING SKILL) -->
+      <!-- BƯỚC 5: GIÁM SÁT CTI & ĐỒNG BỘ SKILL LIVE (BƯỚC CUỐI)          -->
       <!-- ============================================================== -->
-      <!-- BƯỚC 5: LIVE CTI STREAMING & AST CORRELATION WORKSPACE         -->
-      <!-- ============================================================== -->
-      <div id="wizardCard5" class="WizardCard" style="display:none; padding:18px 22px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; margin-bottom:18px;">
+      <div id="wizardCard5" class="WizardCard" style="display:none; padding:16px 20px; background:#f8fafc; border:1px solid var(--border-main); border-left:3px solid var(--primary); border-radius:6px; margin-bottom:16px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
-          <div>
-            <div style="font-size:15.5px; font-weight:700; color:#1e40af; display:flex; align-items:center; gap:8px;">
-              <span>Bước 5: Cào Báo Tình Báo CTI &amp; Tự Động Nâng Cấp Kỹ Năng Tác Tử Sống</span>
-              <span style="font-size:11.5px; background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:2px 8px; border-radius:4px; font-weight:700;">GIAO DIỆN LIVE SERVER NGUYÊN BẢN</span>
+          <div style="flex:1; min-width:260px;">
+            <div style="font-size:15px; font-weight:700; color:#0f172a; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span>Bước 5: Giám sát CTI &amp; tự động cập nhật Skill theo từng bài học</span>
+              <span style="font-size:11px; background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:2px 8px; border-radius:4px; font-weight:600;">Tự động đồng bộ live</span>
             </div>
-            <div style="font-size:13px; color:#3b82f6; margin-top:4px; line-height:1.5;">
-              Hệ thống kích hoạt không gian Live Server nguyên bản: Danh sách bài báo CTI bên trái, trình đọc văn bản highlight nguyên bản bên phải và quản lý kho tri thức SQLite bên dưới.
+            <div style="font-size:13px; color:#475569; margin-top:4px; line-height:1.5;">
+              Hệ thống tự động quét CTI theo chu kỳ đã chọn, phân tích từng bài trong hàng đợi và tự động cập nhật SKILL.md trực tiếp vào thư mục dự án sau mỗi bài học xong. Bạn chỉ cần để chạy nền.
             </div>
           </div>
-          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-            <button type="button" class="CleanBtn" style="padding:9px 18px; font-size:13px; font-weight:600; background:#ffffff; color:#475569; border:1px solid #cbd5e1; border-radius:6px; cursor:pointer;" onclick="wizardGotoStep(4)">
-              ← Quay Lại Bước 4
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button type="button" class="CleanBtn" onclick="wizardGotoStep(4)">
+              &larr; Quay lại Bước 4
             </button>
-            <button type="button" class="CleanBtn btn-primary" id="btnLiveStartScan" style="padding:9px 22px; font-size:13.5px; font-weight:700; background:#2563eb; color:#ffffff; border:none; border-radius:6px; cursor:pointer; box-shadow:0 2px 8px rgba(37,99,235,0.25);" onclick="startLiveServerCrawlStep5()">
-              [ BẮT ĐẦU CÀO BÁO &amp; CHẠY AI LIVE ]
+            <button type="button" class="CleanBtn btn-primary" id="btnLiveStartScan" onclick="startLiveServerCrawlStep5()">
+              Quét lại &amp; chạy hàng đợi
             </button>
-            <button type="button" class="CleanBtn" id="btnStep5To6" style="padding:9px 22px; font-size:13.5px; font-weight:700; background:#16a34a; color:#ffffff; border:none; border-radius:6px; cursor:pointer; box-shadow:0 2px 8px rgba(22,163,74,0.25);" onclick="ensureWizardSkillSynthesizedAndNext()">
-              [ SINH SKILL &amp; CHUYỂN BƯỚC 6: VÁ MÃ NGUỒN → ]
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- ============================================================== -->
-      <!-- BƯỚC 6: VÁ MÃ NGUỒN, LỊCH SỬ & KIỂM THỬ WAF                     -->
-      <!-- ============================================================== -->
-      <div id="wizardCard6" class="WizardCard" style="display:none;">
-        <h3 style="font-size:16px; margin-bottom:8px; color:#0f172a;">Bước 6: Vá Mã Nguồn Tự Hành, Lịch Sử &amp; Kiểm Thử WAF Thực Chiến</h3>
-        <p style="color:#64748b; font-size:13px; margin-bottom:16px;">
-          Quy trình 3 hành động kiểm thử khép kín: Thử nghiệm khai thác &rarr; Kích hoạt WAF &amp; Firewall &rarr; Tự động vá mã nguồn và tái kiểm thử xác nhận an toàn:
-        </p>
-
-        <!-- 3 Hành động thực thi -->
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px; margin-bottom:16px;">
-          <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:14px; text-align:center;">
-            <b style="color:#991b1b; font-size:13px; display:block; margin-bottom:6px;">1. KIỂM THỬ KHAI THÁC</b>
-            <p style="font-size:11.5px; color:#7f1d1d; margin-bottom:10px;">Gửi probe kiểm tra lỗ hổng RCE.</p>
-            <button type="button" class="CleanBtn" style="font-size:12px; font-weight:700; padding:8px 14px; background:#b91c1c; color:#ffffff; border:none; border-radius:4px; cursor:pointer;" onclick="wizardRunProbe()">
-              Chạy Thử Probe
-            </button>
-          </div>
-
-          <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:14px; text-align:center;">
-            <b style="color:#1e40af; font-size:13px; display:block; margin-bottom:6px;">2. ĐỒNG BỘ KỸ NĂNG TÁC TỬ</b>
-            <p style="font-size:11.5px; color:#1e3a8a; margin-bottom:10px;">Đồng bộ live Agentic Skill &amp; kiểm thử cổng 8766.</p>
-            <button type="button" class="CleanBtn" style="font-size:12px; font-weight:700; padding:8px 14px; background:#2563eb; color:#ffffff; border:none; border-radius:4px; cursor:pointer;" onclick="wizardRunVirtualPatch()">
-              Đồng Bộ Skill &amp; Test :8766
-            </button>
-          </div>
-
-          <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; padding:14px; text-align:center;">
-            <b style="color:#166534; font-size:13px; display:block; margin-bottom:6px;">3. TỰ ĐỘNG VÁ CODE</b>
-            <p style="font-size:11.5px; color:#14532d; margin-bottom:10px;">Sửa code sang whitelist &amp; tái kiểm thử.</p>
-            <button type="button" class="CleanBtn" style="font-size:12px; font-weight:700; padding:8px 14px; background:#15803d; color:#ffffff; border:none; border-radius:4px; cursor:pointer;" onclick="wizardRunRemediate()">
-              Tự Động Vá Mã Nguồn
-            </button>
-          </div>
-        </div>
-
-        <!-- Terminal log kết quả hành động -->
-        <div id="wzActionLogBox" style="background:#0f172a; color:#4ade80; font-family:monospace; font-size:12px; padding:14px; border-radius:6px; min-height:90px; max-height:160px; overflow-y:auto; border:1px solid #1e293b; line-height:1.6; margin-bottom:18px;">
-          [SẴN SÀNG] Chọn một trong 3 hành động kiểm thử phía trên để tác tử AI thực thi trực tiếp trên hệ thống...
-        </div>
-
-        <!-- KHU VỰC TRUY CẬP LỊCH SỬ & DỮ LIỆU ĐÃ HỌC -->
-        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:16px; margin-bottom:18px;">
-          <b style="font-size:13px; color:#0f172a; display:block; margin-bottom:8px;">
-            KHU VỰC TRUY CẬP DỮ LIỆU &amp; LỊCH SỬ HỆ THỐNG:
-          </b>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="CleanBtn" style="font-size:12.5px;" onclick="switchView('sec-history')">
-              Xem kho bài đã học (<span id="step6HistoryCount">0</span>)
-            </button>
-            <button type="button" class="CleanBtn" style="font-size:12.5px;" onclick="switchView('sec-score')">
-              Xem bảng điểm IOC 5 nguồn
-            </button>
-            <button type="button" class="CleanBtn" style="font-size:12.5px;" onclick="switchView('sec-defense')">
-              Xem kho kỹ năng tác tử
-            </button>
-            <button type="button" class="CleanBtn" style="font-size:12.5px;" onclick="switchView('sec-chat')">
-              Mở Chat AI Agent
-            </button>
-          </div>
-        </div>
-
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-          <button type="button" class="CleanBtn" style="padding:10px 18px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; border-radius:6px; cursor:pointer;" onclick="wizardGotoStep(5)">
-            &larr; Quay Lại Bước 5
-          </button>
-          <div style="display:flex; gap:10px; align-items:center;">
-            <button type="button" class="CleanBtn" style="padding:10px 18px; border:1px solid #16a34a; background:#16a34a; color:#ffffff; font-weight:700; border-radius:6px; cursor:pointer;" onclick="finishWizardAndOpenLiveMonitoring()">
-              [ Hoàn Tất &amp; Chuyển Sang Giám Sát Trực Tiếp Live AI ]
-            </button>
-            <button type="button" class="CleanBtn" style="padding:10px 18px; border:1px solid #fca5a5; background:#fef2f2; color:#b91c1c; border-radius:6px; cursor:pointer;" onclick="resetProjectDefense()">
-              [ Thiết Lập Lại / Quét Lại Dự Án ]
+            <button type="button" class="CleanBtn" style="border-color:#86efac; color:#15803d; background:#f0fdf4;" onclick="finishWizardAndOpenLiveMonitoring()">
+              Ẩn khung Wizard (Mở toàn màn hình)
             </button>
           </div>
         </div>
@@ -6674,6 +6591,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 let wzIsProjectConfigured = false;
 
     function wizardGotoStep(stepNum) {
+      if (stepNum > 5) stepNum = 5;
       if (wzIsProjectConfigured && stepNum === 0) {
         stepNum = 1;
       }
@@ -6719,7 +6637,7 @@ let wzIsProjectConfigured = false;
         }
       }
 
-      for (let i = 1; i <= 6; i++) {
+      for (let i = 1; i <= 5; i++) {
         const card = document.getElementById("wizardCard" + i);
         const badge = document.getElementById("stepBadge" + i);
         if (card) card.style.display = (i === stepNum) ? "block" : "none";
@@ -6765,15 +6683,13 @@ let wzIsProjectConfigured = false;
         if (feedSec) feedSec.style.display = 'block';
         const histSec = document.getElementById('sec-history');
         if (histSec) histSec.style.display = 'block';
+        const scoreSec = document.getElementById('sec-score');
+        if (scoreSec) scoreSec.style.display = 'block';
         const defSec = document.getElementById('sec-defense');
         if (defSec) defSec.style.display = 'block';
 
         // Tu dong kich hoat cao bao va hien thi truc tiep tren giao dien Live Server
         startLiveServerCrawlStep5();
-      } else if (stepNum === 6) {
-        const hCount = document.getElementById("step6HistoryCount");
-        const navH = document.getElementById("navHistoryCount");
-        if (hCount && navH) hCount.textContent = navH.textContent;
       }
 
       const stepDescriptions = [
@@ -6782,8 +6698,7 @@ let wzIsProjectConfigured = false;
         "Bước 2: Quét cây cú pháp AST & Nhận diện điểm nhạy cảm mã nguồn.",
         "Bước 3: Chọn Phân hệ bảo vệ mối đe dọa (CTI Threat Scope).",
         "Bước 4: Thiết lập thời gian quét CTI & Mốc bài báo quá khứ.",
-        "Bước 5: Cào báo CTI, Đối soát AST & Sinh gói kỹ năng tác tử.",
-        "Bước 6: Vá mã nguồn, Khu vực xử lý, Lịch sử & Kiểm thử WAF."
+        "Bước 5: Giám sát CTI định kỳ & tự động cập nhật SKILL.md theo từng bài học."
       ];
       const st = document.getElementById("statusText");
       if (st && stepDescriptions[stepNum]) {
@@ -8350,7 +8265,7 @@ let wzIsProjectConfigured = false;
       const btn = document.getElementById("btnLiveStartScan");
       if (btn) {
         btn.disabled = true;
-        btn.textContent = "[ ĐANG QUÉT CTI & NẠP HÀNG ĐỢI LIVE... ]";
+        btn.textContent = "Đang quét CTI & nạp hàng đợi...";
       }
       updateLiveTicker(`[Bước 5] Đang kết nối kho tình báo an ninh mạng theo phân hệ [${wzScopeId}]...`);
 
@@ -8443,7 +8358,11 @@ let wzIsProjectConfigured = false;
           }
 
           // Đồng bộ đóng gói Gói Kỹ Năng Tác Tử (SKILL.md) ngay trong thư mục dự án chạy cti
+          wzIsProjectConfigured = true;
           await ensureWizardSkillSynthesized();
+          if (typeof recompileActiveProjectSkill === 'function') {
+            recompileActiveProjectSkill();
+          }
 
           // Bắt đầu xử lý bài đầu tiên trong hàng đợi sau 500ms
           setTimeout(() => {
@@ -8456,7 +8375,7 @@ let wzIsProjectConfigured = false;
       } finally {
         if (btn) {
           btn.disabled = false;
-          btn.textContent = "[ QUÉT LẠI & TIẾP TỤC HÀNG ĐỢI ]";
+          btn.textContent = "Quét lại & tiếp tục hàng đợi";
         }
       }
     }
@@ -8494,17 +8413,8 @@ let wzIsProjectConfigured = false;
     }
 
     async function ensureWizardSkillSynthesizedAndNext() {
-      const btn = document.getElementById("btnStep5To6");
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = "[ ĐANG ĐÓNG GÓI SKILL.MD VÀO DỰ ÁN... ]";
-      }
       await ensureWizardSkillSynthesized();
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = "[ SINH SKILL & CHUYỂN BƯỚC 6: VÁ MÃ NGUỒN → ]";
-      }
-      wizardGotoStep(6);
+      finishWizardAndOpenLiveMonitoring();
     }
 
     async function wizardExecuteCrawl() {
