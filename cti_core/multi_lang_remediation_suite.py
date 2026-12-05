@@ -11,7 +11,7 @@ Chuẩn hóa mẫu mã nguồn an toàn (Before/After) cho 6 ngôn ngữ lập t
 """
 
 from pathlib import Path
-from typing import Dict, Any
+from typing import Any, Dict, List, Optional, Sequence
 
 MULTI_LANG_CODE_SAMPLES: Dict[str, Dict[str, Any]] = {
     "javascript": {
@@ -417,20 +417,39 @@ def write_all_language_fixtures(examples_dir: Path):
         (examples_dir / data["file_secure"]).write_text(data["secure_code"], encoding="utf-8")
 
 
-def generate_multi_lang_markdown_sop() -> str:
+def generate_multi_lang_markdown_sop(
+    detected_techs: Optional[Sequence[str]] = None,
+    runtime_versions: Optional[Dict[str, str]] = None,
+) -> str:
     """
-    Tạo nội dung Markdown chuẩn mực cho PHẦN 5 trong SKILL.md bao gồm cả 6 ngôn ngữ lớn.
+    Tạo nội dung Markdown chuẩn mực cho phần mẫu sửa mã nguồn trong SKILL.md.
+    Nếu truyền `detected_techs` / `runtime_versions`, chỉ xuất các ngôn ngữ thực sự có trong dự án.
     """
+    selected_keys: List[str] = list(MULTI_LANG_CODE_SAMPLES.keys())
+    if detected_techs is not None or runtime_versions is not None:
+        from dynamic_skill_knowledge import detect_project_language_keys
+        matched_keys = detect_project_language_keys(detected_techs, runtime_versions)
+        selected_keys = [k for k in matched_keys if k in MULTI_LANG_CODE_SAMPLES]
+        if not selected_keys:
+            selected_keys = ["javascript", "python"]
+
+    header_title = (
+        f"## PHẦN 4: MẪU REFACTOR MÃ NGUỒN ĐÚNG NGÔN NGỮ DỰ ÁN ({', '.join(k.upper() for k in selected_keys)})"
+        if (detected_techs is not None or runtime_versions is not None)
+        else "## PHẦN 5: QUY CHUẨN KHẮC PHỤC TẬN GỐC CHO 6 NGÔN NGỮ LỚN (MULTI-LANGUAGE REMEDIATION SOP)"
+    )
+
     lines = [
-        "## PHẦN 5: QUY CHUẨN KHẮC PHỤC TẬN GỐC CHO 6 NGÔN NGỮ LỚN (MULTI-LANGUAGE REMEDIATION SOP)",
+        header_title,
         "",
         "> [!IMPORTANT]",
-        "> Tác tử AI Coding Agent (Cursor, Claude Code, Antigravity, Devin) khi nạp kỹ năng này bắt buộc phải đối chiếu",
-        "> công nghệ của dự án mục tiêu với các mẫu chuẩn dưới đây để refactor mã nguồn đạt tiêu chí Zero-Vulnerability.",
-        ""
+        "> Tác tử AI Coding Agent khi nạp kỹ năng này bắt buộc phải đối chiếu các lỗ hổng/chiến dịch đã học ở Phần 1 & Phần 2",
+        "> với mã nguồn dự án mục tiêu và refactor theo mẫu an toàn tương ứng dưới đây.",
+        "",
     ]
 
-    for idx, (lang_key, data) in enumerate(MULTI_LANG_CODE_SAMPLES.items(), 1):
+    for idx, lang_key in enumerate(selected_keys, 1):
+        data = MULTI_LANG_CODE_SAMPLES[lang_key]
         lines.extend([
             f"### {idx}. {data['title']}",
             f"- **File mẫu dính lỗi (Before):** `examples/{data['file_vuln']}`",
@@ -445,7 +464,7 @@ def generate_multi_lang_markdown_sop() -> str:
             f"```{data['lang_tag']}",
             data["secure_code"].strip(),
             "```",
-            ""
+            "",
         ])
 
     return "\n".join(lines)

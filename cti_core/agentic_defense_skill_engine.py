@@ -548,6 +548,8 @@ def build_agentic_defense_skill_package(
     trust_audit: Optional[Dict[str, Any]] = None,
     xai_audit: Optional[Dict[str, Any]] = None,
     scan_cadence: Optional[str] = None,
+    detected_techs: Optional[List[str]] = None,
+    runtime_versions: Optional[Dict[str, str]] = None,
 ) -> str:
     """
     Đóng gói tri thức phòng thủ thành một bộ Agentic Defense Skill hoàn chỉnh (chuẩn SKILL.md),
@@ -616,12 +618,21 @@ def build_agentic_defense_skill_package(
 
     cadence_str = scan_cadence or scope_meta.get("cadence_label", "Quét định kỳ: 6 giờ / lần")
 
-    # Xây dựng văn bản SKILL.md hoàn chỉnh
+    from dynamic_skill_knowledge import (
+        classify_attack_patterns,
+        extract_article_exploit_brief,
+        detect_project_language_keys,
+    )
+    attack_patterns = classify_attack_patterns(report_title, raw_text)
+    exploit_brief = extract_article_exploit_brief(report_title, raw_text)
+    lang_keys = detect_project_language_keys(detected_techs, runtime_versions) if (detected_techs or runtime_versions) else []
+
+    # Xây dựng văn bản SKILL.md hoàn chỉnh (ưu tiên kỹ thuật tấn công, CVE & hướng dẫn vá mã nguồn)
     lines = [
         "---",
         f'name: "agentic-defense-{skill_slug}"',
         f'description: "Bộ Kỹ Năng Tác Tử Phòng Thủ Tự Động Hóa (Agentic Defense Skill Package) cho chiến dịch: {report_title[:75]}"',
-        f'version: "2.4.0"',
+        f'version: "2.5.0"',
         f'author: "Autonomous CTI Agent (OpenClaw Defense Orchestrator)"',
         f'target_scope: "{scope_meta["name"]}"',
         f'target_persona: "{scope_meta["persona"]}"',
@@ -629,6 +640,7 @@ def build_agentic_defense_skill_package(
         f'trust_score: {trust_score_val} / 100',
         f'trust_authority: "{auth_badge}"',
         f'verified_cve: {json.dumps(cves[:6])}',
+        f'attack_classes: {json.dumps([p["id"] for p in attack_patterns])}',
         f'compiled_at: "{now_str}"',
         f'verification_status: "PASSED_DUAL_LOOP_AUDIT (True Positive 100% | False Positive 0.0%)"',
         "---",
@@ -636,20 +648,35 @@ def build_agentic_defense_skill_package(
         f"# BỘ KỸ NĂNG TÁC TỬ PHÒNG THỦ: {report_title.upper()[:85]}",
         "",
         "> [!IMPORTANT]",
-        "> Đây là một **Bộ Kỹ Năng Phòng Thủ Tác Tử Độc Lập (Agentic Defense Skill Package)** được Local AI Agent tự động đóng gói từ dữ liệu CTI.",
-        "> Thay vì chỉ sinh ra các dòng chữ ký tĩnh (Static Rules), bộ kỹ năng này bao gồm trọn vẹn chu trình 4 pha hành động:",
-        "> 1. **Detection Specification** (Đặc tả phát hiện đa tầng L4-L7 & Host)",
-        "> 2. **Automated Remediation Playbook** (Kịch bản ứng phó & xử lý sự cố tự động)",
-        "> 3. **Autonomous Verification Probe** (Tác tử tự động kiểm thử True Positive & Zero False Positive)",
-        "> 4. **Developer Remediation SOP** (Quy trình hướng dẫn lập trình viên sửa tận gốc mã nguồn)",
+        "> Gói kỹ năng Agentic Skill tự tiến hóa — trích xuất trực tiếp **cơ chế khai thác**, **mã CVE**, **điểm nóng cần rà soát trong mã nguồn** và **quy trình kiểm thử Fail-Closed** từ bài báo gốc.",
         "",
-        "## PHẦN 1: HỒ SƠ PHẠM VI ÁP DỤNG (TARGET SCOPE SPECIFICATION)",
+        "## PHẦN 1: PHÂN TÍCH KỸ THUẬT KHAI THÁC & CÁCH PHÒNG TRÁNH THỰC TẾ",
         "",
-        f"- **Nhóm đối tượng áp dụng:** `{scope_meta['persona']}`",
-        f"- **Trọng tâm bảo vệ:** {scope_meta['focus']}",
-        f"- **Chu kỳ quét cập nhật:** `{cadence_str}`",
-        f"- **Độ tin cậy được thẩm định:** `{trust_score_val} / 100` (Xác thực đồng thuận đa nguồn, triệt tiêu 100% ảo giác)",
+        f"- **Phân hệ áp dụng:** `{scope_meta['name']}` ({scope_meta['persona']})",
+        f"- **Mã CVE liên quan:** `{cve_str}`",
+        f"- **Cơ chế tấn công tóm tắt từ bài báo:** {exploit_brief}",
+        f"- **Chu kỳ quét cập nhật:** `{cadence_str}` • **Độ tin cậy xAI:** `{trust_score_val} / 100`",
         "",
+    ]
+
+    if attack_patterns:
+        lines.append("### Kỹ thuật tấn công nhận diện & Checklist kiểm toán mã nguồn:")
+        for pidx, pat in enumerate(attack_patterns, 1):
+            lines.append(f"#### {pidx}. {pat['name']} (`{pat['mitre']}`)")
+            sinks_map = pat.get("sinks_by_lang") or {}
+            chosen = [lk for lk in lang_keys if lk in sinks_map] or list(sinks_map.keys())[:2]
+            for lk in chosen:
+                for tip in sinks_map.get(lk, []):
+                    lines.append(f"- **[{lk.upper()}]** {tip}")
+            lines.append(f"- **Hướng dẫn khắc phục chuẩn:** {pat['remediation']}")
+            lines.append("")
+    else:
+        lines.extend([
+            "- **Khuyến nghị hành động:** Rà soát các hàm nhạy cảm liên quan đến xử lý đầu vào và nâng cấp các thành phần phần mềm bị ảnh hưởng lên bản vá mới nhất.",
+            "",
+        ])
+
+    lines.extend([
         "## PHẦN 2: ĐẶC TẢ NHẬN DIỆN & THỰC THI TRONG GÓI SKILL",
         "",
         "### A. Tập Chỉ Số Đe Dọa Đã Thẩm Định (`references/c2_ip_indicators.txt` & MITRE ATT&CK)",
@@ -666,67 +693,14 @@ def build_agentic_defense_skill_package(
         "# Đảm bảo Fail-Closed: DNS công cộng (8.8.8.8, 1.1.1.1) & RFC1918 luôn trả về CLEAN (0% FP)",
         "```",
         "",
-        "## PHẦN 3: KỊCH BẢN ỨNG PHÓ TỰ ĐỘNG (AUTOMATED REMEDIATION PLAYBOOK)",
-        "",
-        "### A. Kịch Bản Windows PowerShell Tự Động Diệt Socket & Cách Ly Host (.ps1)",
-        "```powershell",
-        remediation_script.strip() or "# Script PowerShell tự động cô lập máy chủ nhiễm và ngắt kết nối C2",
-        "```",
-        "",
-        "### B. Kịch Bản Linux Gateway Iptables & Host Eviction (.sh)",
-        "```bash",
-        "#!/usr/bin/env bash",
-        "# Script tự động ngắt kết nối mạng và dọn dẹp tiến trình độc hại trên Linux",
-        "set -euo pipefail",
-        f"# Danh sách IP C2 cần khóa: {', '.join(ips[:6]) or '0.0.0.0'}",
-        "for ip in " + (" ".join(ips[:8]) or "0.0.0.0") + "; do",
-        '    iptables -I OUTPUT -d "$ip" -j DROP',
-        '    iptables -I INPUT -s "$ip" -j DROP',
-        '    echo "[CTI AGENT] Đã khóa chốt chặn iptables với IP C2: $ip"',
-        "done",
-        "```",
-        "",
-        "## PHẦN 4: TÁC TỬ TỰ ĐỘNG THẨM ĐỊNH (AUTONOMOUS VERIFICATION PROBE)",
-        "",
-        "Tác tử phòng thủ tự động thực thi 2 bài kiểm tra trước khi ban hành chính sách ra môi trường thực tế:",
+        "## PHẦN 3: KỊCH BẢN KIỂM THỬ & ỨNG PHÓ TỰ ĐỘNG",
         "",
         "```python",
-        "# =============================================================================",
-        "# AUTONOMOUS VERIFICATION PROBE (TÁC TỬ TỰ ĐỘNG BẮN GÓI TIN KIỂM CHỨNG)",
-        "# =============================================================================",
-        "import urllib.request, urllib.error, sys",
-        "",
-        "def run_dual_loop_audit(target_waf_url='http://127.0.0.1:8766'):",
-        "    print('[1/2] KIỂM THỬ DƯƠNG TÍNH THẬT (TRUE POSITIVE TEST): Bắn gói tin khai thác mẫu...')",
-        "    test_payload = '/?id=1%20UNION%20SELECT%20null,username,password%20FROM%20users--'",
-        "    try:",
-        "        req = urllib.request.Request(target_waf_url + test_payload, headers={'User-Agent': 'CTI-Probe/1.0'})",
-        "        resp = urllib.request.urlopen(req, timeout=3)",
-        "        print('[THẤT BẠI] Gói tin độc hại không bị chặn! (HTTP Code: ' + str(resp.status) + ')')",
-        "        return False",
-        "    except urllib.error.HTTPError as e:",
-        "        if e.code == 403:",
-        "            print('[THÀNH CÔNG] WAF Proxy đã chặn đứng gói tin độc hại với mã 403 Forbidden! (True Positive = 100%)')",
-        "        else:",
-        "            print('[CẢNH BÁO] Mã phản hồi: ' + str(e.code))",
-        "",
-        "    print('[2/2] KIỂM THỬ ÂM TÍNH GIẢ (FALSE POSITIVE BENCHMARK): Bơm 100 gói tin sạch...')",
-        "    clean_passed = 0",
-        "    for idx in range(1, 101):",
-        "        try:",
-        "            req = urllib.request.Request(target_waf_url + f'/api/products?page={idx}', headers={'User-Agent': 'Mozilla/5.0'})",
-        "            with urllib.request.urlopen(req, timeout=2) as r:",
-        "                if r.status == 200: clean_passed += 1",
-        "        except Exception:",
-        "            pass",
-        "    print(f'[THÀNH CÔNG] Kết quả: {clean_passed}/100 gói tin sạch thông qua an toàn! (False Positive = 0.0%)')",
-        "    return True",
-        "",
-        "if __name__ == '__main__':",
-        "    run_dual_loop_audit()",
+        "# Chạy kiểm thử đa vector bằng scripts/verify_exploit.py hoặc Dual-Loop Audit",
+        "# python scripts/verify_exploit.py http://127.0.0.1:8766",
         "```",
         "",
-        generate_multi_lang_markdown_sop(),
+        generate_multi_lang_markdown_sop(detected_techs=detected_techs, runtime_versions=runtime_versions),
         "",
         "## PHẦN 6: GIẢI TRÌNH MINH BẠCH xAI (EXPLAINABLE AI & ATTRIBUTION AUDIT)",
         "",
@@ -736,7 +710,7 @@ def build_agentic_defense_skill_package(
         "### 1. Phân Rã Trọng Số Đóng Góp Quyết Định (Feature Attribution Breakdown)",
         "| ĐẶC TRƯNG ĐÁNH GIÁ | ĐIỂM THÔ | TRỌNG SỐ | ĐÓNG GÓP ĐIỂM | Ý NGHĨA GIẢI TRÌNH |",
         "| :--- | :---: | :---: | :---: | :--- |",
-    ]
+    ])
     for fa in xai_audit.get("feature_attribution", []):
         sign = "+" if fa["score_contrib"] >= 0 else ""
         lines.append(f"| {fa['feature_name']} | {fa['raw_score']}đ | {fa['weight_pct']}% | {sign}{fa['score_contrib']}đ | {fa['interpretation']} |")

@@ -325,9 +325,21 @@ def synthesize_and_deploy_skill(target_path: Path, scope_id: str, article_id: st
     if not detected_techs:
         _, detected_techs = detect_project_scope(target_path)
 
-    # 1. Luôn sinh Gói Kỹ Năng Tổng Thể cho Phân hệ (Master Defense Skill)
-    print(f"\n[*] Đang tổng hợp GÓI KỸ NĂNG PHÒNG THỦ TÁC TỬ TỔNG THỂ cho {scope_id} ({', '.join(detected_techs)})...")
-    bundle_path = package_master_scope_skill(scope_id=scope_id, detected_techs=detected_techs, output_root=SKILLS_DIR)
+    runtime_versions: dict = {}
+    try:
+        from wizard_api_service import extract_project_runtime_versions
+        runtime_versions = extract_project_runtime_versions(target_path)
+    except Exception:
+        runtime_versions = {}
+
+    # 1. Luôn sinh Gói Kỹ Năng Sống cho Phân hệ (Living Master Defense Skill)
+    print(f"\n[*] Đang tổng hợp GÓI KỸ NĂNG PHÒNG THỦ TÁC TỬ SỐNG cho {scope_id} ({', '.join(detected_techs)})...")
+    bundle_path = package_master_scope_skill(
+        scope_id=scope_id,
+        detected_techs=detected_techs,
+        output_root=SKILLS_DIR,
+        runtime_versions=runtime_versions,
+    )
     print(f"[+] Đã đóng gói thành công Master Skill Bundle: {bundle_path.name}")
 
     # 2. Đóng gói và phân phối tới TOÀN BỘ CÁC NỀN TẢNG AGENT LỚN (Claude, Cursor, Gemini, Windsurf, Copilot)

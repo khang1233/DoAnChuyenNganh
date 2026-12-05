@@ -5855,6 +5855,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
         } else {
           masterDefenseScopeCache = {};
           loadMasterDefenseMatrix(currentSelectedTargetScope || 'SCOPE_ALL', true, true).catch(() => {});
+          if (typeof recompileActiveProjectSkill === 'function') {
+            recompileActiveProjectSkill().catch(() => {});
+          }
         }
       } catch (err) {
         status.textContent = `Lỗi bài #${idx + 1}: ` + err;

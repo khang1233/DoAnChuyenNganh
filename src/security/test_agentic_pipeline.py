@@ -483,3 +483,128 @@ def test_wizard_crawl_scope_supports_custom_months_window(monkeypatch):
             assert ytd_calls[0][2] <= 20
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_dynamic_living_skill_md_reflects_learned_attacks_and_filters_languages(monkeypatch):
+    import json
+    import sqlite3
+    import skill_bundle_packager
+
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        test_db = tmp / "living_skill.sqlite"
+        with sqlite3.connect(test_db) as conn:
+            conn.execute("""
+                CREATE TABLE articles_archive (
+                    article_id TEXT PRIMARY KEY,
+                    source_name TEXT,
+                    title TEXT,
+                    url TEXT,
+                    published_date TEXT,
+                    sort_ts TEXT,
+                    is_historical INTEGER,
+                    content TEXT,
+                    fetched_at_utc TEXT,
+                    status TEXT,
+                    processing_time_sec REAL,
+                    last_analyzed_at TEXT
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE ioc_knowledge_base (
+                    ioc_value TEXT PRIMARY KEY,
+                    ioc_type TEXT,
+                    reputation_score INTEGER,
+                    is_malicious INTEGER,
+                    vt_ratio TEXT,
+                    abuse_score INTEGER,
+                    shodan_ports TEXT,
+                    source_title TEXT,
+                    updated_at_utc TEXT
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE ai_analysis_runs (
+                    run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    run_mode TEXT,
+                    campaign_title TEXT,
+                    model_used TEXT,
+                    total_iocs INTEGER,
+                    malicious_iocs INTEGER,
+                    ai_plan TEXT,
+                    ai_reasoning TEXT,
+                    defense_summary TEXT,
+                    created_at_utc TEXT
+                )
+            """)
+            conn.execute(
+                "INSERT INTO articles_archive VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 'completed', 12.5, '2026-12-05 15:00:00')",
+                (
+                    "art-django",
+                    "TheHackerNews",
+                    "New Django4Shell Vulnerability Enables Django RCE via GeoDjango Form Validation",
+                    "https://example.com/django4shell",
+                    "2026-12-02",
+                    "2026-12-02 20:30:00",
+                    "A critical flaw tracked as CVE-2026-124827 in GeoDjango form validation allows remote code execution on Python 3.11 backends.",
+                    "2026-12-05T15:00:00Z",
+                ),
+            )
+            conn.execute(
+                "INSERT INTO articles_archive VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 'completed', 9.0, '2026-12-05 15:01:00')",
+                (
+                    "art-supply",
+                    "Check Point Research",
+                    "Malicious npm Package and Browser Extension Supply-Chain Campaign",
+                    "https://example.com/npm-supply",
+                    "2026-12-04",
+                    "2026-12-04 10:00:00",
+                    "Attackers published typosquatting npm packages with postinstall scripts stealing tokens from developer machines.",
+                    "2026-12-05T15:01:00Z",
+                ),
+            )
+            conn.execute(
+                "INSERT INTO ioc_knowledge_base VALUES ('CVE-2026-124827', 'CVE', 95, 1, '1/92', 0, '', 'Django4Shell', '2026-12-05')"
+            )
+            conn.execute(
+                "INSERT INTO ai_analysis_runs (run_mode, campaign_title, model_used, total_iocs, malicious_iocs, defense_summary, created_at_utc) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    "WEB_PIPELINE",
+                    "New Django4Shell Vulnerability Enables Django RCE via GeoDjango Form Validation",
+                    "qwen2.5:7b",
+                    3,
+                    1,
+                    "Lỗ hổng GeoDjango Form Validation cho phép thực thi mã từ xa qua trường dữ liệu hình học không hợp lệ.",
+                    "2026-12-05 15:00:00",
+                ),
+            )
+            conn.commit()
+
+        monkeypatch.setattr(skill_bundle_packager, "DB_PATH", test_db)
+        out_root = tmp / "skills_out"
+        bundle = skill_bundle_packager.package_master_scope_skill(
+            scope_id="SCOPE_WEB",
+            detected_techs=["Python (3)", "React"],
+            output_root=out_root,
+            runtime_versions={"Python": "3.11.9", "React": "18.2.0"},
+        )
+
+        skill_txt = (bundle / "SKILL.md").read_text(encoding="utf-8")
+        assert "New Django4Shell Vulnerability Enables Django RCE via GeoDjango Form Validation" in skill_txt
+        assert "CVE-2026-124827" in skill_txt
+        assert "CẢNH BÁO ĐỎ - TRÙNG PHIÊN BẢN" in skill_txt
+        assert "Supply-Chain" in skill_txt
+        assert "Lỗ hổng GeoDjango Form Validation" in skill_txt
+
+        # Only Python & JavaScript remediation snippets should appear for Python + React stack
+        assert "Python (FastAPI / Flask / Django)" in skill_txt
+        assert "JavaScript / TypeScript (Node.js & Express)" in skill_txt
+        assert "Java (Spring Boot" not in skill_txt
+        assert "PHP (Modern PHP" not in skill_txt
+        assert "C# / .NET" not in skill_txt
+
+        playbooks_json = json.loads((bundle / "references" / "learned_attack_playbooks.json").read_text(encoding="utf-8"))
+        assert playbooks_json["learned_articles_count"] == 2
+        assert len(playbooks_json["dynamic_attack_rules"]) >= 2
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)

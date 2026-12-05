@@ -7,7 +7,7 @@ import re
 import sys
 from pathlib import Path
 from datetime import datetime, timezone
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 SANDBOX_DIR = Path(__file__).resolve().parent
 if str(SANDBOX_DIR) not in sys.path:
@@ -20,6 +20,7 @@ from agentic_defense_skill_engine import (
     TARGET_SCOPES
 )
 from cti_ai_agent import tool6_extract_iocs_hybrid
+from dynamic_skill_knowledge import build_living_skill_knowledge
 from multi_lang_remediation_suite import write_all_language_fixtures, generate_multi_lang_markdown_sop
 
 DB_PATH = SANDBOX_DIR / "cti_multi_source_archive.sqlite"
@@ -314,45 +315,56 @@ if __name__ == '__main__':
 
 
 def package_master_scope_skill(
-    scope_id: str = "SCOPE_WEB", 
-    detected_techs: list = None, 
-    output_root: Path = SKILLS_OUTPUT_DIR
+    scope_id: str = "SCOPE_WEB",
+    detected_techs: list = None,
+    output_root: Path = SKILLS_OUTPUT_DIR,
+    runtime_versions: Optional[Dict[str, str]] = None,
 ) -> Path:
     """
-    Sinh Gói Kỹ Năng Phòng Thủ Tác Tử Tổng Thể (Master Scope Defense Skill Package).
-    Tổng hợp toàn bộ các mối đe dọa trong phân hệ thành 1 bộ kỹ năng duy nhất,
-    tích hợp đa lớp WAF, Tường lửa, SIEM, Probe kiểm thử đa vector và mã mẫu chuẩn
-    phù hợp trực tiếp với công nghệ của dự án mục tiêu (Node.js, Express, Python, v.v.).
+    Sinh Gói Kỹ Năng Phòng Thủ Tác Tử Sống (Living Master Scope Defense Skill Package).
+    Tổng hợp tri thức tấn công thực tế đã học (CVE, cơ chế khai thác, checklist rà soát mã nguồn)
+    cùng bộ mẫu refactor đúng ngôn ngữ dự án và các chỉ số IOC đã qua lọc Fail-Closed.
     """
     detected_techs = detected_techs or ["Generic Web & Application"]
+    runtime_versions = dict(runtime_versions or {})
     tech_str = ", ".join(detected_techs)
-    
-    # 1. Thu thập tất cả bài báo và IOCs thuộc phân hệ
+    runtime_str = ", ".join(f"{k} {v}" for k, v in runtime_versions.items()) if runtime_versions else "Chưa ghim phiên bản"
+
+    # 1. Thu thập bài báo, IOCs và tri thức tấn công động đã học từ SQLite
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
         total_articles_count = cur.execute("SELECT count(*) FROM articles_archive").fetchone()[0]
+        completed_articles_count = cur.execute("SELECT count(*) FROM articles_archive WHERE status = 'completed'").fetchone()[0]
         total_iocs_count = cur.execute("SELECT count(*) FROM ioc_knowledge_base").fetchone()[0]
         articles = cur.execute("""
-            SELECT article_id, title, url, sort_ts, content 
-            FROM articles_archive 
-            ORDER BY sort_ts DESC LIMIT 20
+            SELECT article_id, title, url, sort_ts, content
+            FROM articles_archive
+            ORDER BY CASE WHEN status = 'completed' THEN 0 ELSE 1 END, sort_ts DESC LIMIT 20
         """).fetchall()
-        
+
         db_iocs = cur.execute("""
-            SELECT ioc_value, ioc_type, reputation_score 
-            FROM ioc_knowledge_base 
+            SELECT ioc_value, ioc_type, reputation_score
+            FROM ioc_knowledge_base
             WHERE is_malicious = 1
             ORDER BY reputation_score DESC LIMIT 200
         """).fetchall()
 
-    living_version = f"2.{total_articles_count}.{len(db_iocs)}"
+    living_knowledge = build_living_skill_knowledge(
+        db_path=DB_PATH,
+        scope_id=scope_id,
+        detected_techs=detected_techs,
+        runtime_versions=runtime_versions,
+        max_playbooks=12,
+    )
+
+    living_version = f"2.{completed_articles_count}.{len(living_knowledge['dynamic_attack_rules'])}.{len(db_iocs)}"
 
     all_cves = set()
     all_ips = []
     all_domains = []
     all_hashes = []
-    
+
     for row in db_iocs:
         val = row["ioc_value"].replace("[.]", ".").strip()
         itype = row["ioc_type"]
@@ -365,12 +377,16 @@ def package_master_scope_skill(
         elif itype in ("SHA256", "HASH") and val not in all_hashes:
             all_hashes.append(val)
 
+    for pb in living_knowledge.get("learned_playbooks", []):
+        for cv in pb.get("cves", []):
+            all_cves.add(str(cv).upper())
+
     for art in articles[:10]:
         matches = re.findall(r"CVE-\d{4}-\d{4,7}", art["content"] or "", re.IGNORECASE)
         for m in matches:
             all_cves.add(m.upper())
 
-    cve_list = sorted(list(all_cves))[:8]
+    cve_list = sorted(list(all_cves))[:16]
     top_cve_str = ", ".join(cve_list[:4]) if cve_list else "OWASP Multi-Vector"
     
     # 2. Định danh thư mục Skill Tổng
@@ -550,36 +566,57 @@ if __name__ == '__main__':
     (refs_dir / "trust_score_breakdown.json").write_text(json.dumps(trust_audit, ensure_ascii=False, indent=2), encoding="utf-8")
 
     # 11. Sinh references/ và manifest.json (Thuần Agentic Skill theo AGENTS.md)
+    playbooks_payload = {
+        "scope": scope_id,
+        "technologies": detected_techs,
+        "runtime_versions": runtime_versions,
+        "project_language_keys": living_knowledge["project_language_keys"],
+        "learned_articles_count": completed_articles_count,
+        "dynamic_attack_rules": living_knowledge["dynamic_attack_rules"],
+        "learned_playbooks": living_knowledge["learned_playbooks"],
+    }
+    (refs_dir / "learned_attack_playbooks.json").write_text(
+        json.dumps(playbooks_payload, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+
     threat_matrix = {
         "scope": scope_id,
         "technologies": detected_techs,
-        "supported_languages": ["JavaScript/TypeScript", "Python", "Java", "PHP", "Go", "C#/.NET"],
+        "runtime_versions": runtime_versions,
+        "supported_languages": [k.upper() for k in living_knowledge["project_language_keys"]] or ["JAVASCRIPT", "PYTHON"],
         "examples_count": 12,
         "cve_coverage": cve_list,
+        "dynamic_attack_classes_count": len(living_knowledge["dynamic_attack_rules"]),
+        "learned_articles_count": completed_articles_count,
         "verified_c2_ips": len(blocklist_ips),
         "total_cti_articles_analyzed": len(articles),
         "trust_score": master_trust_score,
         "skill_capabilities": [
+            "Dynamic Attack-Taxonomy Code Audit (Living Playbooks)",
+            "Version-Aware CVE Correlation",
             "Evidence-Gated IOC Grounding (Fail-Closed)",
             "Executable Threat Scanner (scripts/verify_threat.py)",
             "Multi-Vector Exploit Probe (scripts/verify_exploit.py)",
-            "Agentic Code Remediation (6-Language Examples)"
+            "Stack-Filtered Code Remediation Examples"
         ]
     }
     (refs_dir / "threat_matrix.json").write_text(json.dumps(threat_matrix, indent=2, ensure_ascii=False), encoding="utf-8")
 
     manifest = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": skill_slug,
         "display_name": f"Master Agentic Skill Suite for {scope_id}",
-        "description": f"Gói kỹ năng tác tử phòng thủ (Agentic Skill) cho phân hệ {scope_id} ({tech_str}), đóng gói công cụ kiểm chứng thực thi và mẫu vá mã nguồn cho {top_cve_str}.",
+        "description": f"Gói kỹ năng tác tử phòng thủ sống (Living Agentic Skill) cho phân hệ {scope_id} ({tech_str}), tự tiến hóa theo các CVE và kỹ thuật tấn công đã học.",
         "author": "OpenClaw CTI Defense Orchestrator",
         "version": living_version,
         "evolution_mode": "DYNAMIC_LIVING_INGESTION",
         "accumulated_articles_count": total_articles_count,
+        "learned_articles_count": completed_articles_count,
+        "dynamic_attack_classes_count": len(living_knowledge["dynamic_attack_rules"]),
         "accumulated_iocs_count": total_iocs_count,
         "scope": scope_id,
         "technologies": detected_techs,
+        "runtime_versions": runtime_versions,
         "supported_languages": ["JavaScript/TypeScript", "Python", "Java", "PHP", "Go", "C#/.NET"],
         "examples_count": 12,
         "trust_score": master_trust_score,
@@ -590,6 +627,7 @@ if __name__ == '__main__':
         ],
         "tools_count": 3,
         "references": {
+            "learned_playbooks": "references/learned_attack_playbooks.json",
             "c2_indicators": "references/c2_ip_indicators.txt",
             "threat_matrix": "references/threat_matrix.json",
             "xai_audit": "references/xai_audit_trail.json",
@@ -598,77 +636,75 @@ if __name__ == '__main__':
     }
     (bundle_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 12. Sinh SKILL.md Tổng Thể (Agentic Skills over Static Rules)
+    # 12. Sinh SKILL.md Sống (Tập trung CVE, Kỹ thuật Tấn công Mới & Luật Rà Soát Mã Nguồn Đúng Stack)
+    lang_sop_md = generate_multi_lang_markdown_sop(detected_techs=detected_techs, runtime_versions=runtime_versions)
     skill_md = f"""---
 name: {skill_slug}
-description: Gói kỹ năng tác tử tự hành (Agentic Skill Suite) cho phân hệ {scope_id} ({tech_str}), trang bị script kiểm chứng thực thi, đối chiếu IOC Fail-Closed và mẫu sửa mã nguồn an toàn.
+description: Gói kỹ năng tác tử phòng thủ sống cho phân hệ {scope_id} ({tech_str}), tổng hợp động các CVE, kỹ thuật tấn công thực tế đã học và quy trình kiểm toán/vá mã nguồn cho dự án.
 author: OpenClaw CTI Defense Orchestrator
 version: {living_version}
 scope: {scope_id}
+runtime_versions: {json.dumps(runtime_versions, ensure_ascii=False)}
 trust_score: {master_trust_score}
 evolution_mode: dynamic_living_ingestion
 accumulated_articles: {total_articles_count}
+learned_articles: {completed_articles_count}
+dynamic_attack_classes: {len(living_knowledge["dynamic_attack_rules"])}
 accumulated_iocs: {total_iocs_count}
 ---
 
-# GOI KY NANG TAC TU PHONG THU TU HANH (LIVING DYNAMIC AGENTIC SKILL)
+# GÓI KỸ NĂNG TÁC TỬ PHÒNG THỦ SỐNG: {scope_id} ({tech_str})
 
-## THONG TIN DINH DANH VA TICH LUY TRI THUC SONG
-- Phien ban ky nang song: `{living_version}` (Tich luy lien tuc tu {total_articles_count} bai bao CTI va {total_iocs_count} chi so IOC)
-- Trang thai tien hoa: NANG CAP LIVE LIEN TUC THEO THOI GIAN THUC
-- **Mã phân hệ bảo vệ:** `{scope_id}`
-- **Công nghệ đích:** `{tech_str}`
-- **Mã CVE bao phủ:** `{', '.join(cve_list) or 'Multi-Vector OWASP'}`
-- **Mức độ tin cậy CTI:** `{master_trust_score} / 100 (Evidence-Driven • Zero-Hallucination)`
+> [!IMPORTANT]
+> Đây là **Tri thức phòng thủ tự tiến hóa** (cập nhật live mỗi khi AI học xong một bài báo CTI mới).
+> Thay vì chỉ liệt kê IP/Domain/Hash tĩnh, tài liệu này tổng hợp trực tiếp **các kỹ thuật khai thác thực tế**, **lỗ hổng CVE trọng yếu** và **checklist kiểm toán mã nguồn** gắn đúng với phiên bản công nghệ đang chạy của dự án.
 
----
-
-## 4 THANH PHAN COT LOI CUA AGENTIC SKILL (THAY THE RULE TINH)
-
-1. **Tri thức IOC & Ngữ cảnh Xác thực (`references/`)**
-   - Kho `{len(blocklist_ips)}` chỉ số C2 đã qua bộ lọc Fail-Closed (bảo vệ tuyệt đối `8.8.8.8`, `1.1.1.1`, RFC1918) tại `references/c2_ip_indicators.txt` và ma trận đe dọa `references/threat_matrix.json`.
-
-2. **Công cụ Rà quét Thực thi (`scripts/verify_threat.py`)**
-   - Hàm `scan_artifact(log_or_payload)` tự động đối chiếu log hệ thống, payload mạng với IOC/CVE và chữ ký tấn công (0% False Positive).
-
-3. **Công cụ Kiểm thử Điểm yếu Chủ động (`scripts/verify_exploit.py`)**
-   - Tự động gửi các vector kiểm thử an toàn tới ứng dụng/sandbox mục tiêu để xác nhận trạng thái trước và sau khi sửa mã nguồn.
-
-4. **Mẫu Refactor Mã Nguồn Đa Ngôn Ngữ (`examples/`)**
-   - Các cặp mẫu lỗi vs mẫu an toàn (`examples/vulnerable_sample.*`, `examples/patched_secure_sample.*`) giúp AI Coding Agent vá tận gốc lỗ hổng.
+## TỔNG QUAN HỒ SƠ BẢO VỆ DỰ ÁN
+- **Phiên bản kỹ năng sống:** `{living_version}` (Đã học chuyên sâu **{completed_articles_count}/{total_articles_count}** bài CTI &bull; Kích hoạt **{len(living_knowledge["dynamic_attack_rules"])}** nhóm kỹ thuật tấn công)
+- **Phân hệ mục tiêu:** `{scope_id}`
+- **Công nghệ nhận diện:** `{tech_str}`
+- **Phiên bản Runtime / Thư viện thực tế:** `{runtime_str}`
+- **Danh sách CVE trọng yếu:** `{', '.join(cve_list) if cve_list else 'Đang tổng hợp từ các bài phân tích mới nhất'}`
+- **Độ tin cậy kiểm toán xAI:** `{master_trust_score} / 100` (Evidence-Driven &bull; Zero-Hallucination &bull; Fail-Closed)
 
 ---
 
-## QUY TRINH 5 BUOC THUC THI CHO AI AGENT
+{living_knowledge["markdown_sections"]}
 
-### Bước 1: Kiểm Thử Đa Vector (Probe Audit)
-Chạy công cụ kiểm thử tự động để rà soát toàn bộ bề mặt tấn công:
-```bash
-python scripts/verify_exploit.py http://localhost:8766
-```
+---
 
-### Bước 2: Rà Quét Telemetry & Log Bằng Kỹ Năng (`verify_threat.py`)
-Thực thi công cụ kiểm chứng để phát hiện IOC và payload bất thường (0% báo nhầm DNS sạch):
-```bash
-python scripts/verify_threat.py "<log_or_payload_path>"
-```
+## PHẦN 3: QUY TRÌNH KIỂM THỬ & VÁ LỖ HỔNG CHO AI CODING AGENT
 
-### Bước 3: Sửa Code Dự Án Tận Gốc
-- AI Coding Agent đọc kỹ phần hướng dẫn ngôn ngữ bên dưới, chọn đúng stack của dự án (JavaScript/TypeScript, Python, Java, PHP, Go, hoặc C#/.NET) và refactor theo `examples/patched_secure_sample.*`.
+1. **Rà soát mã nguồn theo Luật Kiểm toán (Phần 1) & Hồ sơ CVE (Phần 2):**
+   - Tìm mọi hàm nhạy cảm (`sinks`) được liệt kê trong Phần 1 bên trên.
+   - Với các bài gắn nhãn **`CẢNH BÁO ĐỎ - TRÙNG PHIÊN BẢN`**, ưu tiên nâng cấp phiên bản thư viện hoặc vá ngay lập tức trước khi chạm tới phần khác.
+2. **Kiểm thử điểm yếu chủ động trước khi vá:**
+   ```bash
+   python ./defense_skills/{skill_slug}/scripts/verify_exploit.py http://localhost:8766
+   ```
+3. **Sửa mã nguồn đúng ngôn ngữ dự án & đối chiếu mẫu chuẩn ở Phần 4 bên dưới** (`examples/patched_secure_sample.*`).
+4. **Rà quét log / cấu hình / outbound traffic bằng cơ chế Fail-Closed (0% báo nhầm `8.8.8.8`, `1.1.1.1`):**
+   ```bash
+   python ./defense_skills/{skill_slug}/scripts/verify_threat.py "<log_or_file_path>"
+   ```
 
-{generate_multi_lang_markdown_sop()}
+---
 
-### Bước 4: Tái Kiểm Thử & Xác Nhận
-Chạy lại script kiểm thử để đảm bảo mọi vector tấn công đã bị vô hiệu hóa hoàn toàn:
-```bash
-python scripts/verify_exploit.py http://localhost:8766
-```
+{lang_sop_md}
 
-### Bước 5: Tiến Hóa Kỹ Năng Liên Tục
-Mỗi khi hệ thống học thêm bài báo CTI mới, chỉ số trong `references/` và đặc tả `SKILL.md` tự động được cập nhật.
+---
+
+## PHẦN 5: PHỤ LỤC CHỈ SỐ XÁC THỰC FAIL-CLOSED (`references/`)
+
+| Loại chỉ số | Số lượng xác thực | Tệp dữ liệu chi tiết | Ghi chú bảo vệ |
+| :--- | :---: | :--- | :--- |
+| Nhóm kỹ thuật tấn công đã học | {len(living_knowledge["dynamic_attack_rules"])} | `references/learned_attack_playbooks.json` | Chỉ sinh từ bài CTI thực tế đã học |
+| Mã lỗ hổng CVE trọng tâm | {len(cve_list)} | `references/threat_matrix.json` | Kèm đối chiếu phiên bản dự án |
+| IP C2 đã qua lọc Fail-Closed | {len(blocklist_ips)} | `references/c2_ip_indicators.txt` | Bỏ qua tuyệt đối DNS công cộng & RFC1918 |
+| Tên miền / Hash độc hại | {len(all_domains)} Domain / {len(all_hashes)} Hash | `references/xai_audit_trail.json` | Dùng cho `scripts/verify_threat.py` |
 """
     (bundle_dir / "SKILL.md").write_text(skill_md, encoding="utf-8")
-    
+
     return bundle_dir
 
 
