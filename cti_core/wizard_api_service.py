@@ -22,6 +22,365 @@ if str(SANDBOX_DIR) not in sys.path:
 
 from apply_to_project import detect_project_scope, SCOPE_PROFILES, find_optimal_article_for_scope, synthesize_and_deploy_skill, resolve_scope_profile
 
+
+CANONICAL_TECH_CATALOG: List[Tuple[str, List[str]]] = [
+    ("PHP", ["php", "composer"]),
+    ("Nginx", ["nginx"]),
+    ("Apache", ["apache", "httpd"]),
+    ("Laravel", ["laravel"]),
+    ("WordPress", ["wordpress"]),
+    ("Magento", ["magento"]),
+    ("Node.js", ["node.js", "nodejs", "npm"]),
+    ("Express", ["express", "express.js"]),
+    ("React", ["react"]),
+    ("Next.js", ["next.js", "nextjs"]),
+    ("Vue.js", ["vue", "vue.js"]),
+    ("Python", ["python", "pip"]),
+    ("FastAPI", ["fastapi"]),
+    ("Django", ["django"]),
+    ("Flask", ["flask"]),
+    ("Docker", ["docker", "container"]),
+    ("MySQL", ["mysql", "mariadb"]),
+    ("PostgreSQL", ["postgres", "postgresql"]),
+    ("Redis", ["redis"]),
+    ("Go", ["golang"]),
+    ("Java", ["java", "spring", "struts"]),
+]
+
+_PY_REQ_PKG_LABELS: Dict[str, str] = {
+    "fastapi": "FastAPI",
+    "django": "Django",
+    "flask": "Flask",
+    "uvicorn": "Uvicorn",
+    "requests": "Requests",
+    "urllib3": "urllib3",
+    "pydantic": "Pydantic",
+    "sqlalchemy": "SQLAlchemy",
+    "cryptography": "Cryptography",
+    "jinja2": "Jinja2",
+    "werkzeug": "Werkzeug",
+    "celery": "Celery",
+    "redis": "Redis",
+    "pymongo": "PyMongo",
+    "psycopg": "PostgreSQL",
+    "psycopg2": "PostgreSQL",
+    "psycopg2-binary": "PostgreSQL",
+}
+
+_NODE_DEP_LABELS: Dict[str, str] = {
+    "express": "Express",
+    "react": "React",
+    "next": "Next.js",
+    "vue": "Vue.js",
+    "vite": "Vite",
+    "socket.io": "Socket.io",
+    "axios": "Axios",
+}
+
+_DOCKER_IMG_LABELS: Dict[str, str] = {
+    "python": "Python",
+    "php": "PHP",
+    "node": "Node.js",
+    "nginx": "Nginx",
+    "postgres": "PostgreSQL",
+    "postgresql": "PostgreSQL",
+    "mysql": "MySQL",
+    "redis": "Redis",
+}
+
+
+def _clean_version_str(raw: str) -> str:
+    s = str(raw or "").strip().lstrip("^~>=<!v ")
+    m = re.search(r"(\d+\.\d+(?:\.\d+)?)", s)
+    return m.group(1) if m else s
+
+
+def extract_project_runtime_versions(target_path: Path) -> Dict[str, str]:
+    """Trích xuất phiên bản runtime và gói phụ thuộc thực tế từ dự án đích."""
+    p = Path(target_path).resolve()
+    versions: Dict[str, str] = {}
+    if not p.exists() or not p.is_dir():
+        return versions
+
+    for venv_name in (".venv", "venv"):
+        pyvenv = p / venv_name / "pyvenv.cfg"
+        if pyvenv.exists():
+            try:
+                cfg_txt = pyvenv.read_text(encoding="utf-8", errors="ignore")
+                m_ver = re.search(r"(?im)^\s*version(?:_info)?\s*=\s*(\d+\.\d+(?:\.\d+)?)", cfg_txt)
+                if m_ver:
+                    versions["Python"] = m_ver.group(1)
+                    break
+            except Exception:
+                pass
+
+    ignored_dirs = {
+        ".git", ".claude", ".gemini", ".cursor", ".agent", ".kilo", ".vscode", ".idea",
+        "defense_skills", "node_modules", "vendor", "venv", ".venv", "__pycache__",
+        "dist", "build", "ollama_models",
+    }
+    has_py_files = False
+
+    for root, dirs, files in os.walk(p):
+        dirs[:] = [d for d in dirs if d.lower() not in ignored_dirs and not d.startswith(".")]
+        for fname in files:
+            fl = fname.lower()
+            fpath = Path(root) / fname
+            if fl.endswith(".py"):
+                has_py_files = True
+
+            if fl in ("runtime.txt", ".python-version"):
+                try:
+                    raw = fpath.read_text(encoding="utf-8", errors="ignore").strip()
+                    raw = re.sub(r"(?i)^python[-_\s]*", "", raw)
+                    m_py = re.search(r"(\d+\.\d+(?:\.\d+)?)", raw)
+                    if m_py:
+                        versions["Python"] = m_py.group(1)
+                except Exception:
+                    pass
+
+            elif fl == "pyproject.toml":
+                try:
+                    ptxt = fpath.read_text(encoding="utf-8", errors="ignore")
+                    m_req_py = re.search(r'(?i)requires-python\s*=\s*["\']([^"\']+)["\']', ptxt)
+                    if m_req_py and "Python" not in versions:
+                        cleaned = _clean_version_str(m_req_py.group(1))
+                        if cleaned:
+                            versions["Python"] = cleaned
+                    for pkg_key, label in _PY_REQ_PKG_LABELS.items():
+                        if label in versions:
+                            continue
+                        m_dep = re.search(
+                            rf'(?im)["\']\s*{re.escape(pkg_key)}(?:\[[^\]]+\])?\s*(?:==|>=|<=|~=|!=)\s*([0-9][0-9a-zA-Z.\-]*)',
+                            ptxt,
+                        )
+                        if m_dep:
+                            versions[label] = _clean_version_str(m_dep.group(1))
+                except Exception:
+                    pass
+
+            elif fl == "requirements.txt":
+                try:
+                    for line in fpath.read_text(encoding="utf-8", errors="ignore").splitlines():
+                        line = line.split("#", 1)[0].strip()
+                        if not line or line.startswith("-"):
+                            continue
+                        m_req = re.match(
+                            r"^([a-zA-Z0-9_\-]+)(?:\[[^\]]+\])?\s*(?:==|>=|<=|~=|!=)\s*([0-9][0-9a-zA-Z.\-]*)",
+                            line,
+                        )
+                        if m_req:
+                            pkg_name = m_req.group(1).strip().lower()
+                            ver_val = _clean_version_str(m_req.group(2))
+                            label = _PY_REQ_PKG_LABELS.get(pkg_name)
+                            if label and ver_val and label not in versions:
+                                versions[label] = ver_val
+                except Exception:
+                    pass
+
+            elif fl == "package.json":
+                try:
+                    pkg = json.loads(fpath.read_text(encoding="utf-8", errors="ignore"))
+                    engines = pkg.get("engines") or {}
+                    if isinstance(engines, dict) and engines.get("node") and "Node.js" not in versions:
+                        node_v = _clean_version_str(str(engines["node"]))
+                        if node_v:
+                            versions["Node.js"] = node_v
+                    deps = {**(pkg.get("dependencies") or {}), **(pkg.get("devDependencies") or {})}
+                    if isinstance(deps, dict):
+                        for dep_name, label in _NODE_DEP_LABELS.items():
+                            if dep_name in deps and label not in versions:
+                                cleaned = _clean_version_str(str(deps[dep_name]))
+                                if cleaned:
+                                    versions[label] = cleaned
+                except Exception:
+                    pass
+
+            elif fl == "composer.json":
+                try:
+                    comp = json.loads(fpath.read_text(encoding="utf-8", errors="ignore"))
+                    reqs = comp.get("require") or {}
+                    if isinstance(reqs, dict):
+                        if reqs.get("php") and "PHP" not in versions:
+                            php_v = _clean_version_str(str(reqs["php"]))
+                            if php_v:
+                                versions["PHP"] = php_v
+                        for c_key, label in (
+                            ("laravel/framework", "Laravel"),
+                            ("symfony/framework-bundle", "Symfony"),
+                            ("magento/product-community-edition", "Magento"),
+                        ):
+                            if reqs.get(c_key) and label not in versions:
+                                cleaned = _clean_version_str(str(reqs[c_key]))
+                                if cleaned:
+                                    versions[label] = cleaned
+                except Exception:
+                    pass
+
+            elif fl in ("dockerfile", "docker-compose.yml", "docker-compose.yaml"):
+                try:
+                    doc_text = fpath.read_text(encoding="utf-8", errors="ignore")
+                    for img_name, tag in re.findall(
+                        r"(?im)(?:FROM|image:)\s+(?:[a-zA-Z0-9_.\-]+/)?([a-zA-Z0-9_\-]+):([a-zA-Z0-9_.\-]+)",
+                        doc_text,
+                    ):
+                        clean_tag = re.sub(r"(?i)-(slim|alpine|fpm|apache|bullseye|bookworm|buster|jammy|noble).*$", "", tag)
+                        ver_m = re.search(r"(\d+\.\d+(?:\.\d+)?)", clean_tag)
+                        label = _DOCKER_IMG_LABELS.get(img_name.lower())
+                        if label and ver_m and label not in versions:
+                            versions[label] = ver_m.group(1)
+                except Exception:
+                    pass
+
+    if has_py_files and "Python" not in versions:
+        versions["Python"] = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+
+    return versions
+
+
+def _parse_ver_tuple(v_str: str) -> Optional[Tuple[int, int, Optional[int]]]:
+    m = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?", str(v_str or ""))
+    if not m:
+        return None
+    major = int(m.group(1))
+    minor = int(m.group(2))
+    patch = int(m.group(3)) if m.group(3) is not None else None
+    return (major, minor, patch)
+
+
+def _cmp_ver_tuples(a: Tuple[int, int, Optional[int]], b: Tuple[int, int, Optional[int]]) -> int:
+    a_full = (a[0], a[1], a[2] if a[2] is not None else 0)
+    b_full = (b[0], b[1], b[2] if b[2] is not None else 0)
+    if a_full < b_full:
+        return -1
+    if a_full > b_full:
+        return 1
+    return 0
+
+
+def _window_matches_project_version(win: str, proj_tuple: Tuple[int, int, Optional[int]], proj_ver_str: str) -> Optional[str]:
+    # 1. Range: v3.10 through 3.12 / 3.10 - 3.12 / 3.10 to 3.12
+    for m_rng in re.finditer(
+        r"(?i)v?(\d+\.\d+(?:\.\d+)?)\s*(?:to|through|-|–)\s*v?(\d+\.\d+(?:\.\d+)?)",
+        win,
+    ):
+        low_t = _parse_ver_tuple(m_rng.group(1))
+        high_t = _parse_ver_tuple(m_rng.group(2))
+        if low_t and high_t and abs(low_t[0] - proj_tuple[0]) <= 1 and abs(high_t[0] - proj_tuple[0]) <= 1:
+            if _cmp_ver_tuples(low_t, proj_tuple) <= 0 <= _cmp_ver_tuples(proj_tuple, high_t):
+                return m_rng.group(0).strip()
+
+    # 2. Upper-bound: before 3.12 / prior to 3.12 / earlier than 3.12 / up to 3.11.9 / <= 3.11 / < 3.12
+    for m_ub in re.finditer(
+        r"(?i)\b(before|prior\s+to|earlier\s+than|up\s+to|through|<=|<)\s*v?(\d+\.\d+(?:\.\d+)?)",
+        win,
+    ):
+        op = m_ub.group(1).lower()
+        bound_t = _parse_ver_tuple(m_ub.group(2))
+        if not bound_t:
+            continue
+        if bound_t[0] == 0 and proj_tuple[0] != 0:
+            continue
+        if abs(bound_t[0] - proj_tuple[0]) > 1:
+            continue
+        cmp_res = _cmp_ver_tuples(proj_tuple, bound_t)
+        strict_lt = op in ("before", "prior to", "earlier than", "<") or "prior" in op or "earlier" in op
+        if (strict_lt and cmp_res < 0) or (not strict_lt and cmp_res <= 0):
+            return m_ub.group(0).strip()
+
+    # 3. Direct adjacent version token: python 3.11 / python 3.11.9 / python 3.11.x
+    for m_dir in re.finditer(
+        r"(?i)(?:version|ver\.?|v)?\s*(\d+)\.(\d+)(?:\.(\d+|x|\*))?\b",
+        win,
+    ):
+        maj = int(m_dir.group(1))
+        min_v = int(m_dir.group(2))
+        pat_raw = m_dir.group(3)
+        if maj != proj_tuple[0] or min_v != proj_tuple[1]:
+            continue
+        if pat_raw is None or pat_raw.lower() in ("x", "*"):
+            return f"{maj}.{min_v}" + (f".{pat_raw}" if pat_raw else "")
+        pat_num = int(pat_raw)
+        if proj_tuple[2] is None or proj_tuple[2] == pat_num:
+            return f"{maj}.{min_v}.{pat_num}"
+
+    return None
+
+
+def evaluate_article_stack_match(
+    title: str,
+    content: str,
+    project_techs: List[str],
+    runtime_versions: Dict[str, str],
+) -> Dict[str, Any]:
+    """Đánh giá mức độ khớp công nghệ của bài báo CTI với dự án:
+    - EXACT_VERSION (Đỏ): Bài báo nhắc công nghệ VÀ khớp phiên bản / dải phiên bản thực tế của dự án.
+    - STACK_ONLY (Vàng): Bài báo chỉ nhắc tên ngôn ngữ / framework mà không khớp phiên bản cụ thể.
+    - NONE: Không liên quan.
+    """
+    hay = f"{title or ''}\n{content or ''}".lower()
+    rt_versions: Dict[str, str] = {}
+    for k, v in (runtime_versions or {}).items():
+        clean_k = re.sub(r"\s+runtime$", "", str(k), flags=re.IGNORECASE).strip()
+        if v:
+            rt_versions[clean_k] = str(v)
+
+    tech_hay = " ".join([str(t).lower() for t in (project_techs or [])] + [k.lower() for k in rt_versions.keys()])
+    exact_version_matches: List[Dict[str, str]] = []
+    stack_only_matches: List[Dict[str, str]] = []
+    seen_labels: Set[str] = set()
+
+    for label, aliases in CANONICAL_TECH_CATALOG:
+        if label in seen_labels:
+            continue
+        in_project = label.lower() in tech_hay or any(
+            re.search(r"\b" + re.escape(a) + r"\b", tech_hay) for a in aliases
+        )
+        if not in_project:
+            continue
+
+        hit_positions: List[int] = []
+        for alias in aliases:
+            for m in re.finditer(r"\b" + re.escape(alias) + r"\b", hay, flags=re.IGNORECASE):
+                hit_positions.append(m.start())
+        if not hit_positions:
+            continue
+
+        seen_labels.add(label)
+        proj_ver_str = rt_versions.get(label, "")
+        proj_tuple = _parse_ver_tuple(proj_ver_str) if proj_ver_str else None
+        matched_expr: Optional[str] = None
+
+        if proj_tuple:
+            for pos in hit_positions:
+                win_start = max(0, pos - 45)
+                win_end = min(len(hay), pos + 120)
+                win = hay[win_start:win_end]
+                matched_expr = _window_matches_project_version(win, proj_tuple, proj_ver_str)
+                if matched_expr:
+                    break
+
+        if matched_expr:
+            exact_version_matches.append({
+                "tech": label,
+                "project_version": proj_ver_str,
+                "matched_expr": matched_expr,
+            })
+        else:
+            stack_only_matches.append({
+                "tech": label,
+                "project_version": proj_ver_str,
+            })
+
+    match_level = "EXACT_VERSION" if exact_version_matches else ("STACK_ONLY" if stack_only_matches else "NONE")
+    matched_techs = [m["tech"] for m in exact_version_matches] + [m["tech"] for m in stack_only_matches]
+    return {
+        "match_level": match_level,
+        "matched_techs": matched_techs,
+        "exact_version_matches": exact_version_matches,
+        "stack_only_matches": stack_only_matches,
+    }
+
 def _call_local_agent_llm_for_codebase_scope(
     target_path: Path,
     languages: Dict[str, int],
@@ -315,13 +674,16 @@ def deep_agent_codebase_scan(target_path: Path, model_name: Optional[str] = None
 
     top_langs = sorted(languages.items(), key=lambda x: x[1], reverse=True)
     lang_labels = [f"{lang} ({cnt})" for lang, cnt in top_langs[:5]]
-    
-    if languages.get("Python", 0) > 0 and "Python" not in runtime_versions and "Python Runtime" not in runtime_versions:
-        runtime_versions["Python Runtime"] = f"{sys.version_info.major}.{sys.version_info.minor}"
-    if languages.get("PHP", 0) > 0 and "PHP" not in runtime_versions:
-        runtime_versions["PHP Runtime"] = "8.2+"
-    if languages.get("JavaScript", 0) > 0 and "Node.js" not in runtime_versions:
-        runtime_versions["Node.js Runtime"] = "20+" 
+
+    # Hợp nhất bộ nhận diện phiên bản chính xác (Python/Node/PHP/Packages) và chuẩn hóa khóa "Python"
+    extracted_versions = extract_project_runtime_versions(p)
+    if "Python Runtime" in runtime_versions and "Python" not in runtime_versions:
+        runtime_versions["Python"] = _clean_version_str(runtime_versions.pop("Python Runtime"))
+    for k_v, val_v in extracted_versions.items():
+        if val_v and k_v not in runtime_versions:
+            runtime_versions[k_v] = val_v
+    if languages.get("Python", 0) > 0 and "Python" not in runtime_versions:
+        runtime_versions["Python"] = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
     
     if total_files == 0:
         return {
@@ -590,14 +952,42 @@ def compute_scope_relevance(scope_id: str, title: str, content: str) -> int:
 
     return score
 
-def wizard_crawl_scope(target: str, scope_id: str, history_years: int = 3, live_crawl: bool = True) -> Dict[str, Any]:
+def wizard_crawl_scope(
+    target: str,
+    scope_id: str,
+    history_years: int = 3,
+    live_crawl: bool = True,
+    history_months: Optional[int] = None,
+) -> Dict[str, Any]:
     """Bước 2: Cào bài báo trực tiếp từ các nguồn OSINT và lọc tri thức CTI theo Scope & Mốc lịch sử đã chọn."""
     from datetime import timedelta
     from cti_crawler_service import _init_archive_db, crawl_all_sources_and_archive, crawl_year_to_date_archive
     _init_archive_db()
     profile = resolve_scope_profile(scope_id)
     now_dt = datetime.now()
-    min_date = (now_dt - timedelta(days=365 * max(1, int(history_years or 3)))).strftime("%Y-%m-%d")
+
+    if history_months is not None and int(history_months) > 0:
+        months_val = max(1, min(60, int(history_months)))
+        lookback_days = months_val * 30
+        min_date = (now_dt - timedelta(days=lookback_days)).strftime("%Y-%m-%d")
+        margin_days = max(7, lookback_days - min(30, max(7, lookback_days // 3)))
+        target_margin_date = (now_dt - timedelta(days=margin_days)).strftime("%Y-%m-%d")
+        if months_val <= 2:
+            min_window_count, min_scope_count, cap_thn, cap_cisa = 12, 6, 30, 20
+        elif months_val <= 6:
+            min_window_count, min_scope_count, cap_thn, cap_cisa = 25, 10, 60, 45
+        else:
+            min_window_count, min_scope_count, cap_thn, cap_cisa = 35, 15, 120, 100
+        history_label = f"{months_val} thang"
+    else:
+        years_val = max(1, int(history_years or 3))
+        months_val = None
+        min_date = (now_dt - timedelta(days=365 * years_val)).strftime("%Y-%m-%d")
+        target_margin_date = (now_dt - timedelta(days=max(30, 365 * years_val - 45))).strftime("%Y-%m-%d")
+        min_window_count, min_scope_count = 35, 15
+        cap_thn = 120 if years_val <= 1 else 200
+        cap_cisa = 100 if years_val <= 1 else 180
+        history_label = f"{years_val} nam"
 
     # Kiểm tra số bài hiện có trong DB thuộc mốc thời gian người dùng chọn
     with sqlite3.connect(DB_PATH) as conn:
@@ -630,13 +1020,10 @@ def wizard_crawl_scope(target: str, scope_id: str, history_years: int = 3, live_
             1 for r in window_rows if compute_scope_relevance(scope_id, r["title"], r["content"]) >= 20
         )
         earliest_ts = min((str(r["sort_ts"] or "")[:10] for r in window_rows if r["sort_ts"]), default="9999-99-99")
-        target_start_year = int(min_date[:4])
-        needs_historical_years = (int(history_years or 1) > 1) and (earliest_ts[:4] > str(target_start_year))
+        needs_historical_years = (not window_rows) or (earliest_ts > target_margin_date)
 
-    if count_in_window < 35 or scope_matched_in_window < 15 or needs_historical_years:
+    if count_in_window < min_window_count or scope_matched_in_window < min_scope_count or needs_historical_years:
         try:
-            cap_thn = 80 if history_years <= 1 else 160
-            cap_cisa = 80 if history_years <= 1 else 160
             crawl_year_to_date_archive(since_date=min_date, max_thn=cap_thn, max_cisa=cap_cisa)
         except Exception as e:
             print(f"[WIZARD CRAWL YTD] Khong the cao bo sung theo nam: {e}")
@@ -679,35 +1066,15 @@ def wizard_crawl_scope(target: str, scope_id: str, history_years: int = 3, live_
     # Tìm bài báo đe dọa cao nhất và lọc bài báo theo Scope & mốc thời gian
     target_path = Path(target)
     _, techs = detect_project_scope(target_path)
+    project_runtime_versions = extract_project_runtime_versions(target_path)
     best_art_id, best_art_title = find_optimal_article_for_scope(scope_id, techs)
 
-    # Trích xuất danh sách công nghệ chủ chốt thực tế của dự án để đối soát & tô đỏ bài báo trùng
-    canonical_tech_catalog = [
-        ("PHP", ["php", "composer"]),
-        ("Nginx", ["nginx"]),
-        ("Apache", ["apache", "httpd"]),
-        ("Laravel", ["laravel"]),
-        ("WordPress", ["wordpress"]),
-        ("Magento", ["magento"]),
-        ("Node.js", ["node.js", "nodejs", "npm", "express"]),
-        ("React", ["react", "vite", "next.js"]),
-        ("Python", ["python", "pip"]),
-        ("FastAPI", ["fastapi"]),
-        ("Django", ["django"]),
-        ("Flask", ["flask"]),
-        ("Docker", ["docker", "container"]),
-        ("MySQL", ["mysql", "mariadb"]),
-        ("PostgreSQL", ["postgres", "postgresql"]),
-        ("Redis", ["redis"]),
-        ("Go", ["golang"]),
-        ("Java", ["java", "spring", "struts"]),
-    ]
-    tech_hay = " ".join(str(t).lower() for t in (techs or []))
-    project_tech_tokens = []
-    for label, aliases in canonical_tech_catalog:
-        if any(a in tech_hay for a in aliases):
-            project_tech_tokens.append((label, aliases))
-    project_tech_labels = [lbl for lbl, _ in project_tech_tokens]
+    # Trích xuất danh sách công nghệ chủ chốt thực tế của dự án để đối soát 2 cấp độ (Vàng = cùng stack, Đỏ = trùng phiên bản)
+    tech_hay = " ".join([str(t).lower() for t in (techs or [])] + [k.lower() for k in project_runtime_versions.keys()])
+    project_tech_labels = []
+    for label, aliases in CANONICAL_TECH_CATALOG:
+        if label.lower() in tech_hay or any(a in tech_hay for a in aliases):
+            project_tech_labels.append(label)
 
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
@@ -765,11 +1132,10 @@ def wizard_crawl_scope(target: str, scope_id: str, history_years: int = 3, live_
             if not skills_generated:
                 skills_generated.append("Kỹ năng tác tử: Refactor Whitelist & RCE Shield")
 
-            art_hay = (r["title"] + " " + c_text).lower()
-            matched_techs = []
-            for label, aliases in project_tech_tokens:
-                if any(re.search(r"\b" + re.escape(a) + r"\b", art_hay) for a in aliases):
-                    matched_techs.append(label)
+            match_info = evaluate_article_stack_match(
+                r["title"], c_text, techs, project_runtime_versions
+            )
+            matched_techs = match_info["matched_techs"]
 
             enriched_articles.append({
                 "article_id": r["article_id"],
@@ -789,12 +1155,20 @@ def wizard_crawl_scope(target: str, scope_id: str, history_years: int = 3, live_
                 "skills_summary": ", ".join(skills_generated),
                 "rules_summary": ", ".join(skills_generated),
                 "matched_project_techs": matched_techs,
-                "is_direct_target": (r["article_id"] == best_art_id) or (len(matched_techs) > 0)
+                "stack_match_level": match_info["match_level"],
+                "exact_version_matches": match_info["exact_version_matches"],
+                "stack_only_matches": match_info["stack_only_matches"],
+                "is_direct_target": (match_info["match_level"] == "EXACT_VERSION"),
             })
 
-        # Đưa bài báo trùng công nghệ dự án và đe dọa cao nhất lên đầu danh sách
+        # Đưa bài báo trùng chính xác phiên bản lên đầu, sau đó tới bài tối ưu và bài cùng stack
         enriched_articles.sort(
-            key=lambda a: (1 if a["article_id"] == best_art_id else 0, len(a.get("matched_project_techs") or [])),
+            key=lambda a: (
+                1 if a.get("stack_match_level") == "EXACT_VERSION" else 0,
+                1 if a["article_id"] == best_art_id else 0,
+                1 if a.get("stack_match_level") == "STACK_ONLY" else 0,
+                len(a.get("matched_project_techs") or []),
+            ),
             reverse=True,
         )
 
@@ -824,19 +1198,16 @@ def wizard_crawl_scope(target: str, scope_id: str, history_years: int = 3, live_
 
     techs_str = ", ".join(techs) if techs else "Web & API Ecosystem"
     
-    # Kiem tra xem bai bao hoac CVE co phu hop voi phien ban runtime hoac framework khong
-    version_match = False
-    art_full_text = (art_dict.get("title", "") + " " + art_dict.get("content", "")).lower()
-    for tech_item in techs:
-        if tech_item.lower() in art_full_text:
-            version_match = True
-            break
+    best_match_info = evaluate_article_stack_match(
+        art_dict.get("title", ""), art_dict.get("content", ""), techs, project_runtime_versions
+    )
+    version_match = (best_match_info["match_level"] == "EXACT_VERSION")
 
     agent_logs = [
         "[CTI AGENT 1 KICH HOAT] Dang khoi tao mo hinh phan tich ngu canh du an...",
         f"[AST CODEBASE SCAN] Quet cay cu phap AST: Nhan dien ngan xep [{techs_str}], phat hien cac Sensitive Sinks (execAsync, eval, system).",
         (f"[CANH BAO DO KHAN CAP] Phat hien lo hong CVE tuong thich truc tiep voi phien ban va ham nhay cam cua du an: {best_art_title}!" if version_match else "[DOI CHIEU TIEU CHUAN] Doi chieu bo ma tran tinh bao voi ma nguon."),
-        f"[LOC TINH BAO THEO SCOPE] Chon moc {history_years} nam: Loc duoc {matched_count} bai bao thuoc phan he [{profile['name']}].",
+        f"[LOC TINH BAO THEO SCOPE] Chon moc {history_label}: Loc duoc {matched_count} bai bao thuoc phan he [{profile['name']}].",
         f"[MOI DE DOA TRUC TIEP] '{best_art_title}' (Nguon: {art_dict.get('source_name', 'OSINT')}).",
         f"[BOC TACH IOCs THUC TE] Trich xuat {raw_iocs['total']} chi so de doa (IP C2: {len(raw_iocs['sample_ips'])}, Domain: {len(raw_iocs['sample_domains'])}, CVE: {len(cves)}).",
         "[THAM DINH xAI DUAL-LOOP] Doi soat toa do ky tu nguyen van tu bai bao: True Positive 100%, False Positive 0.0%.",
@@ -849,6 +1220,8 @@ def wizard_crawl_scope(target: str, scope_id: str, history_years: int = 3, live_
         "scope_id": scope_id,
         "scope_name": profile["name"],
         "history_years": history_years,
+        "history_months": months_val,
+        "history_label": history_label,
         "matched_articles_count": matched_count,
         "relevant_iocs_count": total_scope_iocs,
         "sample_ips": raw_iocs["sample_ips"],
@@ -861,6 +1234,7 @@ def wizard_crawl_scope(target: str, scope_id: str, history_years: int = 3, live_
         "cves_found": cves[:5],
         "content_excerpt": art_dict.get("content", "")[:350],
         "project_techs": project_tech_labels,
+        "project_runtime_versions": project_runtime_versions,
         "scope_articles": enriched_articles
     }
 

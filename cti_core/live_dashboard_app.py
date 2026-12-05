@@ -640,7 +640,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
       font-size: 10.5px;
       font-weight: 600;
       letter-spacing: 0.02em;
-      animation: pulseAnim 1.5s infinite;
     }
     .BadgeCompleted {
       background: #dcfce7;
@@ -652,35 +651,76 @@ HTML_PAGE = r"""<!DOCTYPE html>
       font-weight: 600;
       letter-spacing: 0.02em;
     }
-    @keyframes pulseAnim {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.7; transform: scale(0.98); }
-    }
     .LiveTickerBar {
       background: #ffffff;
       border: 1px solid var(--border-main);
-      border-left: 4px solid var(--primary);
+      border-left: 3px solid var(--primary);
       border-radius: 6px;
-      padding: 9px 14px;
+      padding: 8px 14px;
       margin-bottom: 12px;
       display: flex;
       align-items: center;
       gap: 10px;
-      box-shadow: 0 1px 2px rgba(0,0,0,0.03);
     }
     .LivePulseDot {
-      width: 8px;
-      height: 8px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
       background: #16a34a;
-      box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.2);
       display: inline-block;
-      animation: dotPulse 2s infinite;
       flex-shrink: 0;
     }
-    @keyframes dotPulse {
-      0%, 100% { transform: scale(1); opacity: 1; }
-      50% { transform: scale(1.25); opacity: 0.65; }
+    .NavToolsMenu, .MaintenanceMenu {
+      position: relative;
+      display: inline-block;
+    }
+    .NavToolsMenu > summary, .MaintenanceMenu > summary {
+      list-style: none;
+      cursor: pointer;
+    }
+    .NavToolsMenu > summary::-webkit-details-marker,
+    .MaintenanceMenu > summary::-webkit-details-marker {
+      display: none;
+    }
+    .NavMenuPopover {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      min-width: 230px;
+      background: #ffffff;
+      border: 1px solid var(--border-dark);
+      border-radius: 6px;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+      padding: 6px;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .NavMenuItem {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      border-radius: 4px;
+      padding: 7px 10px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-main);
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .NavMenuItem:hover {
+      background: var(--bg-subtle);
+    }
+    .NavMenuItem.danger {
+      color: #b91c1c;
+    }
+    .NavMenuItem.danger:hover {
+      background: #fef2f2;
     }
 
     /* ======================================================================== */
@@ -1131,12 +1171,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
 <style>
 @keyframes spinSlow { to { transform: rotate(360deg); } }
-.progress-pulse { animation: pulseAnim 1.5s infinite; }
-@keyframes pulseAnim {
-  0% { box-shadow: 0 0 0 0 rgba(37,99,235,0.4); }
-  70% { box-shadow: 0 0 0 10px rgba(37,99,235,0); }
-  100% { box-shadow: 0 0 0 0 rgba(37,99,235,0); }
-}
+.progress-pulse {}
 </style>
 
 </head>
@@ -1145,41 +1180,37 @@ HTML_PAGE = r"""<!DOCTYPE html>
   <!-- TOP NAVBAR -->
   <nav class="TopNav">
     <div class="NavBrand">
-      <span>CTI DEFENSE AGENT</span>
-      <span class="NavBrandTag">AUTONOMOUS</span>
+      <span>CTI Defense</span>
     </div>
 
     <div class="NavLinks">
-      <button class="NavLink active" onclick="switchView('sec-wizard', this)">5 Bước Tự Hành (Wizard)</button>
-      <button class="NavLink" onclick="switchView('all', this)">Tất Cả</button>
-      <button class="NavLink" onclick="switchView('sec-feed', this)">1. Nguồn Báo</button>
-      <button class="NavLink" onclick="switchView('sec-history', this)">Lịch Sử Đã Học (<span id="navHistoryCount">0</span>)</button>
-      <button class="NavLink" onclick="switchView('sec-score', this)">2. Bảng Điểm IOC</button>
-      <button class="NavLink" onclick="switchView('sec-defense', this)">3. Kho Kỹ Năng Tác Tử (Agentic Skills)</button>
-      <button class="NavLink" onclick="switchView('sec-chat', this)">Chat AI Agent</button>
-      <button class="NavLink" onclick="switchView('sec-add', this)">+ Thêm Báo Mới</button>
-      <button class="NavLink" onclick="switchView('sec-accuracy-verifier', this)" style="color:#7c3aed; font-weight:700;">Thẩm Định Độ Chính Xác AI</button>
+      <button class="NavLink active" data-view="sec-wizard" onclick="switchView('sec-wizard', this)">Thiết lập</button>
+      <button class="NavLink" data-view="all" onclick="switchView('all', this)">Tổng quan</button>
+      <button class="NavLink" data-view="sec-feed" onclick="switchView('sec-feed', this)">1. Nguồn báo</button>
+      <button class="NavLink" data-view="sec-history" onclick="switchView('sec-history', this)">2. Kho bài học (<span id="navHistoryCount">0</span>)</button>
+      <button class="NavLink" data-view="sec-score" onclick="switchView('sec-score', this)">3. Điểm IOC</button>
+      <button class="NavLink" data-view="sec-defense" onclick="switchView('sec-defense', this)">4. Kỹ năng tác tử</button>
+
+      <details class="NavToolsMenu" id="navToolsMenu">
+        <summary class="NavLink">Công cụ &#9662;</summary>
+        <div class="NavMenuPopover">
+          <button type="button" class="NavMenuItem" onclick="closeNavToolsMenu(); switchView('sec-chat')">Chat AI Agent</button>
+          <button type="button" class="NavMenuItem" onclick="closeNavToolsMenu(); switchView('sec-add')">Thêm bài báo mới</button>
+          <button type="button" class="NavMenuItem" onclick="closeNavToolsMenu(); switchView('sec-accuracy-verifier')">Thẩm định độ chính xác AI</button>
+          <a href="http://127.0.0.1:8780" target="_blank" class="NavMenuItem" onclick="closeNavToolsMenu()">So sánh 50 bài (8780) &nearr;</a>
+        </div>
+      </details>
     </div>
 
     <div class="NavRight" style="display:flex; align-items:center; gap:8px;">
-      <div id="navAgentLedPill" class="AgentLedPill state-ready" title="Đèn trạng thái Tác tử AI (Local LLM / GPU)">
-        <span class="AgentLedDot state-ready" id="navAgentLedDot"></span>
-        <span id="navAgentLedText">AGENT: ONLINE</span>
-      </div>
       <select id="aiModelSelect" class="CleanSelect" onchange="onAiModelChange()">
-        <option value="auto" selected>Đang dò tìm Model &amp; GPU cục bộ...</option>
+        <option value="auto" selected>Đang dò tìm Model cục bộ...</option>
       </select>
-      <a href="http://127.0.0.1:8780" target="_blank" class="CleanBtn" style="border-color:#10b981; color:#065f46; background:#ecfdf5; font-weight:600; text-decoration:none; display:inline-flex; align-items:center; gap:4px;" title="Mở phân hệ So Sánh Đối Chiếu 50 Bài CTI Ground Truth (Cổng 8780)">
-        So Sánh 50 Bài (8780)
-      </a>
       <button class="CleanBtn btn-primary" id="btnRunAll" onclick="runPipeline()">
-        Chạy Phân Tích
+        Chạy phân tích
       </button>
-      <button class="CleanBtn" style="border-color:#93c5fd; color:#0369a1; background:#f0f9ff; font-weight:600;" onclick="showCliControlModal()" title="Quản lý hệ thống qua CLI Terminal">
-        CLI Controller
-      </button>
-      <button class="CleanBtn" id="btnShutdownSystem" style="border-color:#fca5a5; color:#b91c1c; background:#fef2f2; font-weight:700;" onclick="shutdownSystem()" title="Tắt toàn bộ hệ thống (Dashboard 8765, WAF 8766, Benchmark 8780, Ollama GPU) và giải phóng 100% RAM/VRAM">
-        Tắt Hệ Thống
+      <button class="CleanBtn" id="btnShutdownSystem" style="border-color:#fca5a5; color:#b91c1c; background:#ffffff;" onclick="shutdownSystem()" title="Tắt toàn bộ hệ thống (Dashboard 8765, WAF 8766, Benchmark 8780, Ollama GPU) và giải phóng RAM/VRAM">
+        Tắt
       </button>
     </div>
   </nav>
@@ -1851,10 +1882,19 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <div style="font-size:13px; font-weight:700; color:#334155; margin-bottom:8px;">
             2. MỐC THỜI GIAN KHO TÌNH BÁO QUÁ KHỨ (HISTORY DEPTH)
           </div>
-          <div style="display:flex; gap:20px; align-items:center; flex-wrap:wrap;">
-            <label style="font-size:13px; cursor:pointer;"><input type="radio" name="wzHistory" value="1" onchange="onWizardHistoryChange(this.value)"> 1 Năm gần nhất (2025 - 2026)</label>
-            <label style="font-size:13px; cursor:pointer;"><input type="radio" name="wzHistory" value="3" checked onchange="onWizardHistoryChange(this.value)"> 3 Năm (2024 - 2026, Khuyến nghị chuẩn)</label>
-            <label style="font-size:13px; cursor:pointer;"><input type="radio" name="wzHistory" value="5" onchange="onWizardHistoryChange(this.value)"> 5 Năm (2022 - 2026, Deep Audit toàn diện)</label>
+          <div style="display:flex; gap:18px; align-items:center; flex-wrap:wrap;">
+            <label style="font-size:13px; cursor:pointer;"><input type="radio" name="wzHistory" value="1" onchange="onWizardHistoryChange(this.value)"> 1 năm gần nhất</label>
+            <label style="font-size:13px; cursor:pointer;"><input type="radio" name="wzHistory" value="3" checked onchange="onWizardHistoryChange(this.value)"> 3 năm (Khuyến nghị chuẩn)</label>
+            <label style="font-size:13px; cursor:pointer;"><input type="radio" name="wzHistory" value="5" onchange="onWizardHistoryChange(this.value)"> 5 năm (Deep Audit toàn diện)</label>
+            <label style="font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+              <input type="radio" name="wzHistory" value="custom_months" onchange="onWizardHistoryChange('custom_months')">
+              Tùy chỉnh:
+              <input type="number" id="wzCustomMonthsInput" class="CleanInput" min="1" max="60" value="1"
+                     style="width:68px; padding:4px 8px; font-size:13px;"
+                     onfocus="selectCustomMonthsRadio()"
+                     oninput="onWizardCustomMonthsInput(this.value)">
+              tháng gần nhất (nhanh cho demo)
+            </label>
           </div>
         </div>
 
@@ -1944,18 +1984,18 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <b style="font-size:13px; color:#0f172a; display:block; margin-bottom:8px;">
             KHU VỰC TRUY CẬP DỮ LIỆU &amp; LỊCH SỬ HỆ THỐNG:
           </b>
-          <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <button type="button" class="CleanBtn" style="font-size:12px; font-weight:600; padding:8px 14px; background:#ffffff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:4px; cursor:pointer;" onclick="switchView('sec-history', document.querySelectorAll('.NavLink')[3])">
-              [ Xem Toàn Bộ Lịch Sử Bài Báo Đã Học (<span id="step6HistoryCount">0</span>) ]
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="CleanBtn" style="font-size:12.5px;" onclick="switchView('sec-history')">
+              Xem kho bài đã học (<span id="step6HistoryCount">0</span>)
             </button>
-            <button type="button" class="CleanBtn" style="font-size:12px; font-weight:600; padding:8px 14px; background:#ffffff; color:#15803d; border:1px solid #bbf7d0; border-radius:4px; cursor:pointer;" onclick="switchView('sec-score', document.querySelectorAll('.NavLink')[4])">
-              [ Xem Bảng Điểm IOC 5 Nguồn OSINT ]
+            <button type="button" class="CleanBtn" style="font-size:12.5px;" onclick="switchView('sec-score')">
+              Xem bảng điểm IOC 5 nguồn
             </button>
-            <button type="button" class="CleanBtn" style="font-size:12px; font-weight:600; padding:8px 14px; background:#ffffff; color:#7e22ce; border:1px solid #e9d5ff; border-radius:4px; cursor:pointer;" onclick="switchView('sec-defense', document.querySelectorAll('.NavLink')[5])">
-              [ Xem Kho Kỹ Năng Tác Tử Phòng Thủ ]
+            <button type="button" class="CleanBtn" style="font-size:12.5px;" onclick="switchView('sec-defense')">
+              Xem kho kỹ năng tác tử
             </button>
-            <button type="button" class="CleanBtn" style="font-size:12px; font-weight:600; padding:8px 14px; background:#eff6ff; color:#2563eb; border:1px solid #93c5fd; border-radius:4px; cursor:pointer;" onclick="switchView('sec-chat', document.querySelectorAll('.NavLink')[6])">
-              [ Chat Trực Tiếp Với AI Agent ]
+            <button type="button" class="CleanBtn" style="font-size:12.5px;" onclick="switchView('sec-chat')">
+              Mở Chat AI Agent
             </button>
           </div>
         </div>
@@ -1978,32 +2018,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
     <!-- MỤC 1: BÀI BÁO & HIGHLIGHT IOC -->
     <section class="CyberBox" id="sec-feed">
-      <div class="BoxLegend">1. NGUỒN BÁO VÀ VĂN BẢN GỐC HIGHLIGHT</div>
-
-      <!-- LIVE AGENT STATUS BANNER (ĐÈN TRẠNG THÁI TÁC TỬ SỐNG) -->
-      <div id="feedAgentStatusBar" style="display:flex; justify-content:space-between; align-items:center; background:#f0fdf4; border:1.5px solid #86efac; border-radius:8px; padding:10px 16px; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
-        <div style="display:flex; align-items:center; gap:12px;">
-          <span class="AgentLedDot state-ready" id="feedAgentLedDot" style="width:13px; height:13px;"></span>
-          <div>
-            <div style="display:flex; align-items:center; gap:8px;">
-              <b id="feedAgentLedTitle" style="color:#15803d; font-size:13.5px; letter-spacing:0.02em;">TÁC TỬ AI ĐANG HOẠT ĐỘNG (ALIVE &amp; READY)</b>
-              <span id="feedAgentLedBadge" style="background:#15803d; color:#ffffff; font-size:11px; font-weight:700; padding:2px 9px; border-radius:12px;">ĐÈN XANH: SỐNG</span>
-            </div>
-            <div id="feedAgentTelemetry" style="font-size:12px; color:#475569; margin-top:3px;">
-              Mô hình: <b id="feedActiveModelText" style="color:#1d4ed8;">auto-detect</b> &bull; Phần cứng: <span id="feedActiveHwText">Đang nhận diện...</span> &bull; Trạng thái: Sẵn sàng suy luận
-            </div>
-          </div>
-        </div>
-        <div style="display:flex; gap:8px; align-items:center;">
-          <span id="feedAgentTaskState" style="font-size:11.5px; font-family:monospace; color:#15803d; background:#dcfce7; border:1px solid #86efac; padding:4px 10px; border-radius:6px; font-weight:700;">IDLE / CHỜ LỆNH</span>
-        </div>
-      </div>
+      <div class="BoxLegend">1. Nguồn báo &amp; văn bản gốc</div>
 
       <!-- LIVE AI AGENT ACTIVITY TICKER -->
       <div class="LiveTickerBar">
         <span class="LivePulseDot"></span>
-        <b style="color:var(--primary); font-size:12px; letter-spacing:0.04em;">NHẬT KÝ TÁC TỬ AI (LIVE STREAM):</b>
-        <span id="liveTickerText" style="color:var(--text-main); font-size:13px; font-family:var(--font-mono); flex:1;">
+        <b style="color:var(--primary); font-size:12px;">Nhật ký tác tử:</b>
+        <span id="liveTickerText" style="color:var(--text-main); font-size:12.5px; font-family:var(--font-mono); flex:1;">
           Hệ thống AI Agent đang sẵn sàng. Đang giám sát 6 nguồn OSINT thời gian thực...
         </span>
         <span id="liveTickerTime" style="color:var(--text-muted); font-size:11.5px; font-family:var(--font-mono);">
@@ -2033,8 +2054,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <option value="completed">Đã xử lý</option>
             <option value="ALL">Tất cả bài</option>
           </select>
-
-          <button class="CleanBtn" id="btnQueueControl" onclick="toggleAutoQueueManual()">Dừng Hàng Đợi</button>
         </div>
       </div>
 
@@ -2062,58 +2081,70 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
     <!-- MỤC LỊCH SỬ BÀI BÁO ĐÃ HỌC & QUẢN LÝ KHO TRI THỨC -->
     <section class="CyberBox" id="sec-history">
-      <div class="BoxLegend">LỊCH SỬ BÀI BÁO ĐÃ HỌC VÀ KHO TRI THỨC</div>
+      <div class="BoxLegend">2. Kho bài báo đã học &amp; tri thức CTI</div>
 
       <div class="HistoryStatsGrid">
         <div class="HistoryStatCard">
-          <div class="HistoryStatLabel">KHO BÀI BÁO CTI THU THẬP</div>
+          <div class="HistoryStatLabel">Kho bài báo CTI thu thập</div>
           <div class="HistoryStatValue" id="statTotalArticles">0 bài</div>
-          <div class="HistoryStatSub">Lưu trữ trong CSDL SQLite (Chờ phân tích)</div>
+          <div class="HistoryStatSub">Lưu trữ trong CSDL SQLite</div>
         </div>
         <div class="HistoryStatCard">
-          <div class="HistoryStatLabel">TIẾN TRÌNH THỜI GIAN</div>
+          <div class="HistoryStatLabel">Phạm vi thời gian</div>
           <div class="HistoryStatValue mono" style="font-size:13.5px;" id="statDateRange">-- đến --</div>
-          <div class="HistoryStatSub">Sắp xếp theo thứ tự thời gian</div>
+          <div class="HistoryStatSub">Từ bài cũ nhất đến mới nhất</div>
         </div>
         <div class="HistoryStatCard">
-          <div class="HistoryStatLabel">TIẾN ĐỘ PHÂN TÍCH TÁC TỬ</div>
+          <div class="HistoryStatLabel">Tiến độ phân tích tác tử</div>
           <div class="HistoryStatValue" style="font-size:14.5px;" id="statOldVsNew">0 Hoàn thành • 0 Chờ xử lý</div>
-          <div class="HistoryStatSub">Tiến độ AI Agent phân tích bài báo</div>
+          <div class="HistoryStatSub">Trạng thái xử lý trên toàn bộ kho</div>
         </div>
         <div class="HistoryStatCard">
-          <div class="HistoryStatLabel">CHỈ SỐ IOC ĐÃ HỌC VÀ LƯU KHO</div>
+          <div class="HistoryStatLabel">Chỉ số IOC đã xác thực</div>
           <div class="HistoryStatValue" id="statTotalIocs">0 IOC</div>
           <div class="HistoryStatSub" id="statIocBreakdown">0 IP • 0 Domain • 0 CVE</div>
         </div>
       </div>
 
-      <div class="ToolbarRow" style="gap:10px;">
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <button class="CleanBtn" id="btnSortRecentDone" onclick="setHistorySort('RECENT_DONE', this)">Vừa Hoàn Thành</button>
-          <button class="CleanBtn active" id="btnSortNewest" onclick="setHistorySort('NEWEST', this)">Từ Mới Đến Cũ</button>
-          <button class="CleanBtn" id="btnSortOldest" onclick="setHistorySort('OLDEST', this)">Từ Cũ Đến Mới</button>
-          <button class="CleanBtn" id="btnSortIoc" onclick="setHistorySort('IOC_DESC', this)">Nhiều IOC Nhất</button>
+      <!-- Hàng 1: Bộ lọc & tìm kiếm -->
+      <div class="ToolbarRow" style="gap:8px; margin-bottom:10px;">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; flex:1;">
+          <input
+            type="text"
+            id="historySearchInput"
+            class="CleanInput"
+            style="min-width:220px; flex:1; max-width:300px; padding:6px 12px;"
+            placeholder="Tìm kiếm tiêu đề, IP, CVE, Domain..."
+            oninput="renderHistoryManager()"
+          />
+
+          <select class="CleanSelect" id="historySortSelect" onchange="setHistorySort(this.value)">
+            <option value="NEWEST">Sắp xếp: Mới đến cũ</option>
+            <option value="OLDEST">Sắp xếp: Cũ đến mới</option>
+            <option value="RECENT_DONE" selected>Sắp xếp: Vừa hoàn thành</option>
+            <option value="IOC_DESC">Sắp xếp: Nhiều IOC nhất</option>
+          </select>
 
           <select class="CleanSelect" id="historyStatusFilter" onchange="renderHistoryManager()">
-            <option value="COMPLETED" selected>Chỉ bài đã Hoàn thành</option>
-            <option value="HAS_HASH">Chỉ bài có Mã Băm Malware (SHA256/MD5)</option>
-            <option value="HAS_IP">Chỉ bài có IP C2</option>
-            <option value="HAS_CVE">Chỉ bài có Lỗ Hổng CVE</option>
-            <option value="ALL">Trạng thái: Tất cả bài báo</option>
-            <option value="PENDING">Chỉ bài Chờ xử lý</option>
-            <option value="HAS_IOC">Chỉ bài có bất kỳ IOC nào</option>
+            <option value="COMPLETED" selected>Trạng thái: Đã hoàn thành</option>
+            <option value="ALL">Trạng thái: Tất cả bài</option>
+            <option value="PENDING">Trạng thái: Chờ xử lý</option>
+            <option value="HAS_CVE">Lọc: Có lỗ hổng CVE</option>
+            <option value="HAS_IP">Lọc: Có IP C2</option>
+            <option value="HAS_HASH">Lọc: Có Hash Malware</option>
+            <option value="HAS_IOC">Lọc: Có bất kỳ IOC nào</option>
           </select>
 
           <select class="CleanSelect" id="historyScopeFilter" onchange="renderHistoryManager()">
-            <option value="ALL">Phân hệ: Tất cả bài báo</option>
-            <option value="SCOPE_WEB">Phân hệ Web &amp; API (SCOPE_WEB)</option>
-            <option value="SCOPE_NETWORK">Phân hệ Mạng &amp; C2 (SCOPE_NETWORK)</option>
-            <option value="SCOPE_ENDPOINT">Phân hệ Máy Trạm &amp; EDR (SCOPE_ENDPOINT)</option>
-            <option value="SCOPE_HARDWARE">Phân hệ Phần Cứng &amp; IoT (SCOPE_HARDWARE)</option>
+            <option value="ALL">Phân hệ: Tất cả</option>
+            <option value="SCOPE_WEB">Web &amp; API (SCOPE_WEB)</option>
+            <option value="SCOPE_NETWORK">Mạng &amp; C2 (SCOPE_NETWORK)</option>
+            <option value="SCOPE_ENDPOINT">Máy trạm &amp; EDR (SCOPE_ENDPOINT)</option>
+            <option value="SCOPE_HARDWARE">Phần cứng &amp; IoT (SCOPE_HARDWARE)</option>
           </select>
 
           <select class="CleanSelect" id="historySourceFilter" onchange="renderHistoryManager()">
-            <option value="ALL">Nguồn: Tất cả 6 nguồn quốc tế</option>
+            <option value="ALL">Nguồn: Tất cả (6)</option>
             <option value="TheHackerNews">TheHackerNews</option>
             <option value="Securelist">Kaspersky Securelist</option>
             <option value="Check Point">Check Point Research</option>
@@ -2122,32 +2153,30 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <option value="CISA">CISA KEV (Mỹ)</option>
           </select>
         </div>
+      </div>
 
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; flex:1; justify-content:flex-end;">
-          <input
-            type="text"
-            id="historySearchInput"
-            class="CleanInput"
-            style="min-width:240px; padding:7px 12px;"
-            placeholder="Tìm kiếm tiêu đề, IP, CVE, Domain..."
-            oninput="renderHistoryManager()"
-          />
-          <button class="CleanBtn" id="btnCrawlYtd" style="border-color:var(--primary); color:var(--primary);" onclick="triggerCrawlYtd(this)">
-            Quét Bổ Sung Dữ Liệu 2026
-          </button>
+      <!-- Hàng 2: Thao tác & bảo trì kho -->
+      <div class="ToolbarRow" style="justify-content:space-between; gap:8px; margin-bottom:12px;">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <button class="CleanBtn btn-primary" onclick="analyzeSelectedHistoryArticles()">
-            Phân Tích Đã Chọn (<span id="histSelectedCount">0</span>)
+            Phân tích đã chọn (<span id="histSelectedCount">0</span>)
           </button>
-          <button type="button" class="CleanBtn" style="border-color:#16a34a; color:#ffffff; background:#16a34a; font-weight:700;" onclick="startAutoQueueFromButton(this)" title="Kích hoạt AI Agent tự động phân tích lần lượt từng bài báo trong hàng đợi">
-            ▶ Chạy Tự Động Hàng Đợi
-          </button>
-          <button type="button" class="CleanBtn" style="border-color:#fca5a5; color:#b91c1c; background:#fef2f2; font-weight:600; padding:4px 10px; font-size:12px; cursor:pointer;" onclick="resetAllArticlesToPending(this)" title="Đặt lại toàn bộ bài báo về trạng thái Chờ xử lý để AI Agent chạy lại từ đầu">
-            [ Đặt Lại Toàn Bộ Về Chờ Xử Lý ]
-          </button>
-          <button type="button" class="CleanBtn" style="border-color:#f87171; color:#ffffff; background:#dc2626; font-weight:600; padding:4px 10px; font-size:12px; cursor:pointer;" onclick="clearDatabaseForFreshCrawl(this)" title="Xóa sạch kho bài báo SQLite về 0 (Zero-DB) để kiểm chứng cào mới 100% từ đầu">
-            [ Xóa DB Trống (Zero-DB) ]
+          <button class="CleanBtn" id="btnCrawlYtd" onclick="triggerCrawlYtd(this)">
+            Quét bổ sung lịch sử
           </button>
         </div>
+
+        <details class="MaintenanceMenu" id="historyMaintMenu">
+          <summary class="CleanBtn" style="color:var(--text-muted);">Bảo trì CSDL &#9662;</summary>
+          <div class="NavMenuPopover">
+            <button type="button" class="NavMenuItem" onclick="document.getElementById('historyMaintMenu').open = false; resetAllArticlesToPending(this)">
+              Đặt lại toàn bộ về chờ xử lý
+            </button>
+            <button type="button" class="NavMenuItem danger" onclick="document.getElementById('historyMaintMenu').open = false; clearDatabaseForFreshCrawl(this)">
+              Xóa sạch CSDL (Zero-DB)
+            </button>
+          </div>
+        </details>
       </div>
 
       <div class="TableWrap" style="max-height:420px; overflow-y:auto;">
@@ -2254,47 +2283,29 @@ HTML_PAGE = r"""<!DOCTYPE html>
           </tbody>
         </table>
       </div>
-
-      <div id="scoreArticleViewerBox" style="margin-top:14px; border:1px solid var(--border-main); border-radius:8px; background:#ffffff; overflow:hidden;">
-        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; background:#f8fafc; border-bottom:1px solid var(--border-main); flex-wrap:wrap; gap:8px;">
-          <b style="font-size:12.5px; color:var(--text-main);">VĂN BẢN BÀI BÁO ĐÃ XỬ LÝ &amp; HIGHLIGHT CHỈ SỐ (IP / DOMAIN / CVE / HASH)</b>
-          <div style="display:flex; gap:10px; font-size:11.5px; font-weight:700;">
-            <span style="color:#b91c1c;">[Độc hại IP1/C2]</span>
-            <span style="color:#15803d;">[An toàn IP2]</span>
-            <span style="color:#b45309;">[Lỗ hổng CVE]</span>
-          </div>
-        </div>
-        <div id="scoreHighlightedArticleView" style="padding:14px 16px; max-height:480px; overflow-y:auto; font-size:13px; line-height:1.65;">
-          <div style="color:var(--text-muted); font-style:italic;">Chưa có bài báo hoàn thành nào để hiển thị. Khi AI phân tích xong bài báo, nội dung đầy đủ kèm in đậm/highlight IP, Domain, CVE sẽ tự động hiện tại đây.</div>
-        </div>
-      </div>
     </section>
 
-    <!-- MỤC 3: PHÒNG THỦ ĐA TẦNG & GIAO TIẾP FIREWALL -->
+    <!-- MỤC 4: KHO KỸ NĂNG TÁC TỬ PHÒNG THỦ -->
     <section class="CyberBox" id="sec-defense">
-      <div class="BoxLegend" style="margin-bottom:12px;">3. KHO GÓI KỸ NĂNG TÁC TỬ PHÒNG THỦ TỰ HÀNH (AGENTIC DEFENSE SKILLS HUB)</div>
+      <div class="BoxLegend" style="margin-bottom:12px;">4. Kho gói kỹ năng tác tử phòng thủ (Agentic Skills)</div>
 
-      <!-- KỸ NĂNG TỐI ƯU DUY NHẤT: PHÙ HỢP VỚI MÃ NGUỒN DỰ ÁN CỦA BẠN (TAILORED FOR YOUR CODEBASE) -->
-      <div style="background:linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border:1px solid #86efac; border-radius:8px; padding:14px 18px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; box-shadow:0 1px 3px rgba(0,0,0,0.03);">
-        <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
-          <div style="background:#16a34a; color:#ffffff; font-weight:700; font-size:12.5px; padding:6px 12px; border-radius:6px; letter-spacing:0.03em; box-shadow:0 1px 2px rgba(0,0,0,0.08);">
-            KỸ NĂNG PHÙ HỢP VỚI MÃ NGUỒN CỦA BẠN
-          </div>
+      <div style="background:#ffffff; border:1px solid var(--border-main); border-left:3px solid #16a34a; border-radius:6px; padding:12px 16px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
           <div>
-            <div style="font-size:13.5px; color:#14532d; font-weight:700;">
-              Dự án mục tiêu: <span id="lblActiveTargetProject" style="color:#0f172a; font-family:monospace; background:#ffffff; padding:2px 8px; border-radius:4px; border:1px solid #bbf7d0;">My_Website</span>
-              <span style="margin-left:8px; font-size:12.5px; font-weight:600; color:#166534;">
-                • Ngôn ngữ &amp; Stack: <span id="lblActiveTargetTechs" style="color:#15803d; font-weight:700;">Node.js, Express, React, Vite, MySQL2</span>
+            <div style="font-size:13.5px; color:var(--text-main); font-weight:600;">
+              Dự án mục tiêu: <span id="lblActiveTargetProject" class="mono" style="background:var(--bg-subtle); padding:2px 8px; border-radius:4px; border:1px solid var(--border-main);">My_Website</span>
+              <span style="margin-left:8px; font-size:12.5px; font-weight:500; color:var(--text-muted);">
+                &bull; Stack: <span id="lblActiveTargetTechs" style="color:var(--text-main); font-weight:600;">Node.js, Express, React</span>
               </span>
             </div>
-            <div style="font-size:12px; color:#166534; margin-top:3px;">
-              [OK] Đã tự động phân tích mã nguồn &amp; loại bỏ 100% CTI / Phân hệ không liên quan (chỉ hiển thị duy nhất bộ kỹ năng phòng thủ khớp với công nghệ của bạn).
+            <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">
+              Chỉ hiển thị bộ kỹ năng phòng thủ khớp với công nghệ thực tế của dự án.
             </div>
           </div>
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
-          <button class="CleanBtn btn-primary" onclick="recompileActiveProjectSkill()" style="font-size:12px; padding:7px 16px; font-weight:700; background:#16a34a; border-color:#15803d;">
-            Tải Lại Kỹ Năng Dự Án
+          <button class="CleanBtn" onclick="recompileActiveProjectSkill()" style="font-size:12.5px;">
+            Tải lại kỹ năng dự án
           </button>
         </div>
       </div>
@@ -2523,18 +2534,25 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
     let webChatHistory = [];
 
+    function closeNavToolsMenu() {
+      const m = document.getElementById('navToolsMenu');
+      if (m) m.open = false;
+    }
+
     function switchView(sectionId, btnEl) {
+      closeNavToolsMenu();
+      const resolvedBtn = btnEl || document.querySelector(`.NavLinks .NavLink[data-view="${sectionId}"]`);
       document.querySelectorAll('.NavLinks .NavLink').forEach(b => {
         b.classList.remove('active');
         b.style.background = '';
         b.style.color = '';
         b.style.borderColor = '';
       });
-      if (btnEl) {
-        btnEl.classList.add('active');
-        btnEl.style.background = '#2563eb';
-        btnEl.style.color = '#ffffff';
-        btnEl.style.borderColor = '#1d4ed8';
+      if (resolvedBtn && resolvedBtn.tagName === 'BUTTON') {
+        resolvedBtn.classList.add('active');
+        resolvedBtn.style.background = '#2563eb';
+        resolvedBtn.style.color = '#ffffff';
+        resolvedBtn.style.borderColor = '#1d4ed8';
       }
 
       const wiz = document.getElementById('sec-wizard');
@@ -2942,7 +2960,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         articles = data.articles || [];
         renderSourceWebsites();
         renderNewsGrid();
-        switchView('all', document.querySelector('.NavLinks .NavLink'));
+        switchView('all');
         selectCard(0, true);
       } catch (e) {
         alert("Lỗi thêm URL: " + e);
@@ -2971,7 +2989,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       articles = data.articles || [];
       renderSourceWebsites();
       renderNewsGrid();
-      switchView('all', document.querySelector('.NavLinks .NavLink'));
+      switchView('all');
       selectCard(0, true);
     }
 
@@ -3376,11 +3394,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
     function setHistorySort(mode, btnEl) {
       historySortMode = mode;
-      ['btnSortRecentDone', 'btnSortNewest', 'btnSortOldest', 'btnSortIoc'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.classList.remove('active');
-      });
-      if (btnEl) btnEl.classList.add('active');
+      const sel = document.getElementById('historySortSelect');
+      if (sel && sel.value !== mode) sel.value = mode;
       renderHistoryManager();
     }
 
@@ -3390,45 +3405,174 @@ HTML_PAGE = r"""<!DOCTYPE html>
       if (savedTechs) wzProjectTechs = JSON.parse(savedTechs) || [];
     } catch (e) {}
 
-    function getArticleMatchedTechs(art) {
-      if (!art) return [];
-      if (Array.isArray(art.matched_project_techs) && art.matched_project_techs.length > 0) {
-        return art.matched_project_techs;
-      }
-      if (!Array.isArray(wzProjectTechs) || wzProjectTechs.length === 0) return [];
-      const hay = ((art.title || '') + ' ' + (art.content || '')).toLowerCase();
-      const catalog = [
-        ['PHP', ['php', 'composer']],
-        ['Nginx', ['nginx']],
-        ['Apache', ['apache', 'httpd']],
-        ['Laravel', ['laravel']],
-        ['WordPress', ['wordpress']],
-        ['Magento', ['magento']],
-        ['Node.js', ['node.js', 'nodejs', 'npm', 'express']],
-        ['React', ['react', 'vite', 'next.js']],
-        ['Python', ['python', 'pip']],
-        ['FastAPI', ['fastapi']],
-        ['Django', ['django']],
-        ['Flask', ['flask']],
-        ['Docker', ['docker', 'container']],
-        ['MySQL', ['mysql', 'mariadb']],
-        ['PostgreSQL', ['postgres', 'postgresql']],
-        ['Redis', ['redis']],
-        ['Go', ['golang']],
-        ['Java', ['java', 'spring', 'struts']]
-      ];
-      const techHay = wzProjectTechs.join(' ').toLowerCase();
-      const matched = [];
-      for (const [label, aliases] of catalog) {
-        if (aliases.some(a => techHay.includes(a))) {
-          const hit = aliases.some(a => {
-            const esc = a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            return new RegExp('\\b' + esc + '\\b', 'i').test(hay);
-          });
-          if (hit) matched.push(label);
+    let wzProjectVersions = {};
+    try {
+      const savedVers = localStorage.getItem('cti_project_versions');
+      if (savedVers) wzProjectVersions = JSON.parse(savedVers) || {};
+    } catch (e) {}
+
+    const TECH_MATCH_CATALOG = [
+      ['PHP', ['php', 'composer']],
+      ['Nginx', ['nginx']],
+      ['Apache', ['apache', 'httpd']],
+      ['Laravel', ['laravel']],
+      ['WordPress', ['wordpress']],
+      ['Magento', ['magento']],
+      ['Node.js', ['node.js', 'nodejs', 'npm']],
+      ['Express', ['express', 'express.js']],
+      ['React', ['react']],
+      ['Next.js', ['next.js', 'nextjs']],
+      ['Vue.js', ['vue', 'vue.js']],
+      ['Python', ['python', 'pip']],
+      ['FastAPI', ['fastapi']],
+      ['Django', ['django']],
+      ['Flask', ['flask']],
+      ['Docker', ['docker', 'container']],
+      ['MySQL', ['mysql', 'mariadb']],
+      ['PostgreSQL', ['postgres', 'postgresql']],
+      ['Redis', ['redis']],
+      ['Go', ['golang']],
+      ['Java', ['java', 'spring', 'struts']]
+    ];
+
+    function _parseVerTupleJs(vStr) {
+      const m = String(vStr || '').match(/(\d+)\.(\d+)(?:\.(\d+))?/);
+      if (!m) return null;
+      return [parseInt(m[1], 10), parseInt(m[2], 10), m[3] !== undefined ? parseInt(m[3], 10) : null];
+    }
+
+    function _cmpVerTuplesJs(a, b) {
+      const a0 = a[0], a1 = a[1], a2 = a[2] !== null ? a[2] : 0;
+      const b0 = b[0], b1 = b[1], b2 = b[2] !== null ? b[2] : 0;
+      if (a0 !== b0) return a0 < b0 ? -1 : 1;
+      if (a1 !== b1) return a1 < b1 ? -1 : 1;
+      if (a2 !== b2) return a2 < b2 ? -1 : 1;
+      return 0;
+    }
+
+    function _windowMatchesProjectVerJs(win, projTuple) {
+      let m;
+      const rngRe = /v?(\d+\.\d+(?:\.\d+)?)\s*(?:to|through|-|–)\s*v?(\d+\.\d+(?:\.\d+)?)/gi;
+      while ((m = rngRe.exec(win)) !== null) {
+        const lowT = _parseVerTupleJs(m[1]);
+        const highT = _parseVerTupleJs(m[2]);
+        if (lowT && highT && Math.abs(lowT[0] - projTuple[0]) <= 1 && Math.abs(highT[0] - projTuple[0]) <= 1) {
+          if (_cmpVerTuplesJs(lowT, projTuple) <= 0 && _cmpVerTuplesJs(projTuple, highT) <= 0) {
+            return m[0].trim();
+          }
         }
       }
-      return matched;
+      const ubRe = /\b(before|prior\s+to|earlier\s+than|up\s+to|through|<=|<)\s*v?(\d+\.\d+(?:\.\d+)?)/gi;
+      while ((m = ubRe.exec(win)) !== null) {
+        const op = m[1].toLowerCase();
+        const boundT = _parseVerTupleJs(m[2]);
+        if (!boundT) continue;
+        if (boundT[0] === 0 && projTuple[0] !== 0) continue;
+        if (Math.abs(boundT[0] - projTuple[0]) > 1) continue;
+        const cmpRes = _cmpVerTuplesJs(projTuple, boundT);
+        const strictLt = (op === 'before' || op === '<' || op.includes('prior') || op.includes('earlier'));
+        if ((strictLt && cmpRes < 0) || (!strictLt && cmpRes <= 0)) {
+          return m[0].trim();
+        }
+      }
+      const dirRe = /(?:version|ver\.?|v)?\s*(\d+)\.(\d+)(?:\.(\d+|x|\*))?\b/gi;
+      while ((m = dirRe.exec(win)) !== null) {
+        const maj = parseInt(m[1], 10);
+        const minV = parseInt(m[2], 10);
+        const patRaw = m[3];
+        if (maj !== projTuple[0] || minV !== projTuple[1]) continue;
+        if (!patRaw || patRaw.toLowerCase() === 'x' || patRaw === '*') {
+          return `${maj}.${minV}` + (patRaw ? `.${patRaw}` : '');
+        }
+        const patNum = parseInt(patRaw, 10);
+        if (projTuple[2] === null || projTuple[2] === patNum) {
+          return `${maj}.${minV}.${patNum}`;
+        }
+      }
+      return null;
+    }
+
+    function evaluateArticleStackMatch(art) {
+      const emptyRes = { matchLevel: 'NONE', matchedTechs: [], exactMatches: [], stackMatches: [] };
+      if (!art) return emptyRes;
+      if (art.stack_match_level === 'EXACT_VERSION' || art.stack_match_level === 'STACK_ONLY') {
+        return {
+          matchLevel: art.stack_match_level,
+          matchedTechs: Array.isArray(art.matched_project_techs) ? art.matched_project_techs : [],
+          exactMatches: Array.isArray(art.exact_version_matches) ? art.exact_version_matches : [],
+          stackMatches: Array.isArray(art.stack_only_matches) ? art.stack_only_matches : []
+        };
+      }
+      const rtNorm = {};
+      if (wzProjectVersions && typeof wzProjectVersions === 'object') {
+        Object.keys(wzProjectVersions).forEach(k => {
+          const cleanK = String(k).replace(/\s+runtime$/i, '').trim();
+          if (wzProjectVersions[k]) rtNorm[cleanK] = String(wzProjectVersions[k]);
+        });
+      }
+      const hasTechs = Array.isArray(wzProjectTechs) && wzProjectTechs.length > 0;
+      const hasVers = Object.keys(rtNorm).length > 0;
+      if (!hasTechs && !hasVers) return emptyRes;
+
+      const techHay = ((hasTechs ? wzProjectTechs.join(' ') : '') + ' ' + Object.keys(rtNorm).join(' ')).toLowerCase();
+      const hay = ((art.title || '') + ' ' + (art.content || '')).toLowerCase();
+      const exactMatches = [];
+      const stackMatches = [];
+
+      for (const [label, aliases] of TECH_MATCH_CATALOG) {
+        const inProject = techHay.includes(label.toLowerCase()) || aliases.some(a => {
+          const esc = a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          return new RegExp('\\b' + esc + '\\b', 'i').test(techHay);
+        });
+        if (!inProject) continue;
+
+        const hitPositions = [];
+        for (const a of aliases) {
+          const esc = a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const re = new RegExp('\\b' + esc + '\\b', 'gi');
+          let hm;
+          while ((hm = re.exec(hay)) !== null) {
+            hitPositions.push(hm.index);
+          }
+        }
+        if (hitPositions.length === 0) continue;
+
+        const projVerStr = rtNorm[label] || '';
+        const projTuple = projVerStr ? _parseVerTupleJs(projVerStr) : null;
+        let matchedExpr = null;
+        if (projTuple) {
+          for (const pos of hitPositions) {
+            const win = hay.slice(Math.max(0, pos - 45), Math.min(hay.length, pos + 120));
+            matchedExpr = _windowMatchesProjectVerJs(win, projTuple);
+            if (matchedExpr) break;
+          }
+        }
+        if (matchedExpr) {
+          exactMatches.push({ tech: label, project_version: projVerStr, matched_expr: matchedExpr });
+        } else {
+          stackMatches.push({ tech: label, project_version: projVerStr });
+        }
+      }
+
+      const matchLevel = exactMatches.length > 0 ? 'EXACT_VERSION' : (stackMatches.length > 0 ? 'STACK_ONLY' : 'NONE');
+      const matchedTechs = exactMatches.map(m => m.tech).concat(stackMatches.map(m => m.tech));
+      return { matchLevel, matchedTechs, exactMatches, stackMatches };
+    }
+
+    function getArticleMatchedTechs(art) {
+      return evaluateArticleStackMatch(art).matchedTechs;
+    }
+
+    function formatStackMatchBadgeHtml(matchInfo) {
+      if (!matchInfo || matchInfo.matchLevel === 'NONE') return '';
+      if (matchInfo.matchLevel === 'EXACT_VERSION') {
+        const parts = (matchInfo.exactMatches || []).map(m => m.project_version ? `${m.tech} ${m.project_version}` : m.tech);
+        const labelText = parts.length > 0 ? parts.join(', ') : (matchInfo.matchedTechs || []).join(', ');
+        return `<span style="display:inline-block; background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; font-weight:600; font-size:11px; padding:2px 8px; border-radius:4px;">Trùng phiên bản: ${labelText}</span>`;
+      }
+      const parts = (matchInfo.stackMatches || []).map(m => m.project_version ? `${m.tech} (dự án dùng ${m.project_version} — chưa khớp phiên bản)` : m.tech);
+      const labelText = parts.length > 0 ? parts.join(', ') : (matchInfo.matchedTechs || []).join(', ');
+      return `<span style="display:inline-block; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; font-weight:600; font-size:11px; padding:2px 8px; border-radius:4px;">Liên quan stack: ${labelText}</span>`;
     }
 
     function renderHistoryManager() {
@@ -3610,18 +3754,23 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
         const safeTitle = (art.title || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const charLen = (art.content || '').length.toLocaleString('vi-VN');
-        const matchedTechs = getArticleMatchedTechs(art);
-        const isTechMatch = matchedTechs.length > 0 || Boolean(art.is_direct_target);
-        const matchBadgeHtml = matchedTechs.length > 0
-          ? `<div style="margin-top:4px;"><span style="display:inline-block; background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; font-weight:800; font-size:10.5px; padding:2px 7px; border-radius:4px;">🔥 KHỚP STACK DỰ ÁN: ${matchedTechs.join(', ').toUpperCase()}</span></div>`
-          : '';
+        const stackMatch = evaluateArticleStackMatch(art);
+        const isExactVerMatch = (stackMatch.matchLevel === 'EXACT_VERSION');
+        const isStackOnlyMatch = (stackMatch.matchLevel === 'STACK_ONLY');
+        const matchBadgeStr = formatStackMatchBadgeHtml(stackMatch);
+        const matchBadgeHtml = matchBadgeStr ? `<div style="margin-top:4px;">${matchBadgeStr}</div>` : '';
+        const rowStyle = isExactVerMatch
+          ? 'background:#fef2f2; box-shadow:inset 3px 0 0 #dc2626;'
+          : (isStackOnlyMatch ? 'background:#fffbeb; box-shadow:inset 3px 0 0 #d97706;' : '');
+        const idxColor = isExactVerMatch ? '#dc2626' : (isStackOnlyMatch ? '#b45309' : 'var(--primary)');
+        const titleColor = isExactVerMatch ? '#991b1b' : (isStackOnlyMatch ? '#92400e' : 'var(--text-main)');
 
         return `
-          <tr style="${isTechMatch ? 'background:#fff5f5;' : ''}">
+          <tr style="${rowStyle}">
             <td class="mono">
               <label style="cursor:pointer; display:flex; align-items:center; gap:6px;">
                 <input type="checkbox" ${checked} onchange="toggleHistoryCheckbox('${art.article_id}', this.checked)" />
-                <b style="color:${isTechMatch ? '#dc2626' : 'var(--primary)'};">#${seqNum}</b>
+                <b style="color:${idxColor};">#${seqNum}</b>
               </label>
             </td>
             <td>
@@ -3638,7 +3787,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
               <a class="BtnMiniProof" href="${art.url}" target="_blank">Báo gốc &nearr;</a>
             </td>
             <td>
-              <div style="font-weight:${isTechMatch ? '800' : '600'}; color:${isTechMatch ? '#991b1b' : 'var(--text-main)'}; cursor:pointer; line-height:1.4;" onclick="viewArticleById('${art.article_id}', false)" title="Nhấn để đọc văn bản nguyên bản">
+              <div style="font-weight:600; color:${titleColor}; cursor:pointer; line-height:1.4;" onclick="viewArticleById('${art.article_id}', false)" title="Nhấn để đọc văn bản nguyên bản">
                 ${safeTitle}
               </div>
               ${matchBadgeHtml}
@@ -3843,7 +3992,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       if (viewer && viewer.style.display !== 'none') {
         viewer.scrollIntoView({ behavior: 'smooth', block: 'start' });
       } else {
-        switchView('all', document.querySelector('.NavLinks .NavLink'));
+        switchView('all');
         setTimeout(() => {
           document.getElementById('sec-feed')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }, 100);
@@ -3880,7 +4029,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         `=== [BÀI BÁO LỊCH SỬ #${i + 1} - ${a.source} (${a.published_at})]: ${a.title} ===\n${a.content}`
       ).join('\n\n');
       renderHighlightedArticlesAndBuildProvenance(chosen.map((art, idx) => ({ art, idx })));
-      switchView('all', document.querySelector('.NavLinks .NavLink'));
+      switchView('all');
       document.getElementById('sec-score')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       runPipeline();
     }
@@ -4076,19 +4225,24 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
         const pubDateStr = formatToLocalTime(art.sort_ts || art.published_at);
         const fetchedDateStr = formatToLocalTime(art.fetched_at || art.sort_ts);
-        const matchedTechs = (st === 'completed') ? getArticleMatchedTechs(art) : [];
-        const isTechMatch = (st === 'completed') && (matchedTechs.length > 0 || Boolean(art.is_direct_target));
-        const techMatchBanner = matchedTechs.length > 0
-          ? `<div style="margin:4px 0 6px 0;"><span style="display:inline-block; background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; font-size:10.5px; font-weight:800; padding:2px 8px; border-radius:4px;">KHỚP DỰ ÁN: ${matchedTechs.join(', ').toUpperCase()}</span></div>`
-          : (isTechMatch ? `<div style="margin:4px 0 6px 0;"><span style="display:inline-block; background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; font-size:10.5px; font-weight:800; padding:2px 8px; border-radius:4px;">MỐI ĐE DỌA TRỰC TIẾP DỰ ÁN</span></div>` : '');
+        const stackMatch = evaluateArticleStackMatch(art);
+        const isExactVer = (stackMatch.matchLevel === 'EXACT_VERSION');
+        const isStackOnly = (stackMatch.matchLevel === 'STACK_ONLY');
+        const badgeHtml = formatStackMatchBadgeHtml(stackMatch);
+        const techMatchBanner = badgeHtml ? `<div style="margin:4px 0 6px 0;">${badgeHtml}</div>` : '';
+        const cardStyle = isExactVer
+          ? 'border-left:3px solid #dc2626; background:#fef2f2;'
+          : (isStackOnly ? 'border-left:3px solid #d97706; background:#fffbeb;' : '');
+        const srcStyle = isExactVer ? 'color:#b91c1c; font-weight:600;' : (isStackOnly ? 'color:#92400e; font-weight:600;' : '');
+        const titleStyle = isExactVer ? 'color:#991b1b; font-weight:600;' : (isStackOnly ? 'color:#92400e; font-weight:600;' : '');
 
         return `
-          <div class="FeedItem ${isSel}" id="ncard-${idx}" onclick="selectCard(${idx}, false)" style="${isTechMatch ? 'border-left:4px solid #dc2626; background:#fff5f5;' : ''}">
+          <div class="FeedItem ${isSel}" id="ncard-${idx}" onclick="selectCard(${idx}, false)" style="${cardStyle}">
             <div class="FeedMeta">
-              <span class="FeedSource" style="${isTechMatch ? 'color:#b91c1c; font-weight:700;' : ''}">#${idx + 1} &bull; ${art.source}</span>
+              <span class="FeedSource" style="${srcStyle}">#${idx + 1} &bull; ${art.source}</span>
               ${iocBadgeMeta}
             </div>
-            <div class="FeedTitle" style="${isTechMatch ? 'color:#991b1b; font-weight:800;' : ''}">${art.title}</div>
+            <div class="FeedTitle" style="${titleStyle}">${art.title}</div>
             ${techMatchBanner}
             <div class="FeedFootMeta" style="flex-wrap: wrap; gap: 4px;">
               <span title="Thời gian xuất bản gốc (Giờ Việt Nam GMT+7)"><span style="color:var(--text-muted);">Đăng:</span> <span class="mono">${pubDateStr || '--'}</span></span>
@@ -4361,7 +4515,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       }
 
       // Đưa giao diện về chế độ hiển thị bài báo (Section 1)
-      switchView('all', document.querySelector('.NavLinks .NavLink'));
+      switchView('all');
 
       // Mở bài báo đó ở Section 1
       viewArticleById(foundArt.article_id, false);
@@ -6184,11 +6338,21 @@ HTML_PAGE = r"""<!DOCTYPE html>
               localStorage.removeItem('cti_scope_id');
               localStorage.removeItem('cti_selected_cadence');
               localStorage.removeItem('cti_selected_history_years');
+              localStorage.removeItem('cti_selected_history_months');
               localStorage.removeItem('cti_skill_name');
             } catch (eClean) {}
           }
           wzTarget = data.target_path;
           localStorage.setItem('cti_last_target', data.target_path);
+
+          if (Array.isArray(data.project_techs) && data.project_techs.length > 0) {
+            wzProjectTechs = data.project_techs;
+            try { localStorage.setItem('cti_project_techs', JSON.stringify(wzProjectTechs)); } catch (e) {}
+          }
+          if (data.runtime_versions && typeof data.runtime_versions === 'object') {
+            wzProjectVersions = data.runtime_versions;
+            try { localStorage.setItem('cti_project_versions', JSON.stringify(wzProjectVersions)); } catch (e) {}
+          }
 
           const lblProj = document.getElementById('lblActiveTargetProject');
           if (lblProj) lblProj.textContent = data.target_name || data.target_path.split(/[/\\]/).pop() || 'Target Project';
@@ -6277,9 +6441,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
             const defSec = document.getElementById('sec-defense');
             if (defSec) defSec.style.display = 'block';
 
-            // Kích hoạt tab "Tất Cả" để người dùng xem trực tiếp Live AI
-            const allNavBtn = document.querySelectorAll('.NavLinks .NavLink')[1];
-            switchView('all', allNavBtn);
+            // Kích hoạt tab "Tổng quan" để người dùng xem trực tiếp Live AI
+            switchView('all');
 
             // Nạp sẵn SKILL.md tổng hợp hiện tại của dự án vào Kho Gói Kỹ Năng
             if (typeof recompileActiveProjectSkill === 'function') {
@@ -6337,6 +6500,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
                   }
                 }
                 const savedHist = localStorage.getItem('cti_selected_history_years');
+                const savedMonths = localStorage.getItem('cti_selected_history_months');
+                const customInp = document.getElementById('wzCustomMonthsInput');
+                if (customInp && savedMonths) customInp.value = String(Math.max(1, Math.min(60, parseInt(savedMonths, 10) || 1)));
                 if (savedHist) {
                   document.getElementsByName('wzHistory').forEach(r => {
                     if (r.value === savedHist) r.checked = true;
@@ -6347,7 +6513,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
               wizardGotoStep(savedStep);
             } else {
               document.body.classList.add('landing-mode');
-              switchView('sec-wizard', document.querySelector('.NavLinks .NavLink'));
+              switchView('sec-wizard');
               wizardGotoStep(0);
             }
           }
@@ -6356,13 +6522,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
           if (savedStep > 0 && savedStep < 5) {
             wizardGotoStep(savedStep);
           } else {
-            switchView('sec-wizard', document.querySelector('.NavLinks .NavLink'));
+            switchView('sec-wizard');
             wizardGotoStep(0);
           }
         }
       } catch (e) {
         console.error('Loi khoi tao ngu canh du an:', e);
-        switchView('sec-wizard', document.querySelector('.NavLinks .NavLink'));
+        switchView('sec-wizard');
         wizardGotoStep(0);
       }
     }
@@ -6374,31 +6540,38 @@ HTML_PAGE = r"""<!DOCTYPE html>
       if ((data.is_configured && data.config) || wzIsProjectConfigured) {
         const cfg = data.config || {};
         const cadenceSec = cfg.scan_interval_sec || serverScanInterval || 21600;
-        const cadenceLabel = (cadenceSec >= 3600) 
-          ? `Quét định kỳ ${Math.round(cadenceSec / 3600)} tiếng / lần`
-          : `Quét ${Math.round(cadenceSec / 60)} phút / lần`;
+        const cadenceLabel = (cadenceSec >= 3600)
+          ? `Quét định kỳ ${Math.round(cadenceSec / 3600)} giờ`
+          : `Quét mỗi ${Math.round(cadenceSec / 60)} phút`;
+
+        const verObj = (data.runtime_versions && Object.keys(data.runtime_versions).length > 0)
+          ? data.runtime_versions
+          : wzProjectVersions;
+        const verSummary = verObj && Object.keys(verObj).length > 0
+          ? Object.entries(verObj).map(([k, v]) => `${k} ${v}`).slice(0, 5).join(', ')
+          : '';
+        const verMetaHtml = verSummary
+          ? ` &bull; Môi trường: <b class="mono" style="color:var(--text-main);">${verSummary}</b>`
+          : '';
 
         container.innerHTML = `
-          <div style="background:#f0fdf4; border:1px solid #86efac; border-radius:6px; padding:12px 18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+          <div style="background:#ffffff; border:1px solid var(--border-main); border-left:3px solid #16a34a; border-radius:6px; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
             <div>
-              <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
-                <span style="background:#15803d; color:#ffffff; font-weight:700; font-size:11px; padding:2px 8px; border-radius:3px;">DỰ ÁN ĐÃ BẢO VỆ (LIVE MONITORING)</span>
-                <span style="font-weight:700; color:#0f172a; font-size:14px;">${data.target_name || (wzTarget ? wzTarget.split(/[/\\]/).pop() : 'Dự Án Đích')}</span>
-                <span style="font-family:monospace; color:#475569; font-size:12px;">(${data.target_path || wzTarget})</span>
+              <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px; flex-wrap:wrap;">
+                <span style="background:#dcfce7; color:#15803d; border:1px solid #86efac; font-weight:600; font-size:11px; padding:2px 8px; border-radius:4px;">Đang bảo vệ</span>
+                <span style="font-weight:700; color:#0f172a; font-size:14px;">${data.target_name || (wzTarget ? wzTarget.split(/[/\\]/).pop() : 'Dự án đích')}</span>
+                <span class="mono" style="color:#64748b; font-size:12px;">(${data.target_path || wzTarget})</span>
               </div>
-              <div style="font-size:12px; color:#166534;">
-                Phân hệ: <b>${cfg.scope_name || cfg.scope_id || 'Scope A: Web & API Layer'}</b> &bull; Gói Kỹ Năng Tác Tử: <b style="font-family:monospace;">${cfg.skill_name || 'agentic-defense-master-web-suite'}</b> &bull; Chu kỳ: <b>${cadenceLabel}</b> &bull; Trạng thái: <b style="color:#15803d;">LIVE MONITORING (ĐANG BẢO VỆ)</b>
+              <div style="font-size:12px; color:#475569;">
+                Phân hệ: <b style="color:var(--text-main);">${cfg.scope_name || cfg.scope_id || 'Web & API Layer'}</b> &bull; Kỹ năng: <b class="mono" style="color:var(--text-main);">${cfg.skill_name || 'agentic-defense-master-web-suite'}</b> &bull; Chu kỳ: <b>${cadenceLabel}</b>${verMetaHtml}
               </div>
             </div>
             <div style="display:flex; gap:8px; align-items:center;">
-              <button type="button" class="CleanBtn" style="font-size:12px; padding:6px 14px; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:4px; font-weight:600; cursor:pointer;" onclick="openWizardReview(5)">
-                [ Xem Quy Trình Wizard ]
+              <button type="button" class="CleanBtn" style="font-size:12.5px;" onclick="openWizardReview(5)">
+                Mở Wizard
               </button>
-              <button type="button" class="CleanBtn" style="font-size:12px; padding:6px 14px; background:#2563eb; color:#ffffff; border:none; border-radius:4px; font-weight:600; cursor:pointer;" onclick="switchView('all', document.querySelectorAll('.NavLinks .NavLink')[1])">
-                [ Giám Sát Trực Tiếp Live AI ]
-              </button>
-              <button type="button" class="CleanBtn" style="font-size:12px; padding:6px 14px; background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; border-radius:4px; font-weight:600; cursor:pointer;" onclick="resetProjectDefense()">
-                [ Thiết Lập Lại / Quét Lại Dự Án ]
+              <button type="button" class="CleanBtn" style="font-size:12.5px; border-color:#fca5a5; color:#b91c1c;" onclick="resetProjectDefense()">
+                Quét lại dự án
               </button>
             </div>
           </div>
@@ -6409,8 +6582,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     }
 
     function openWizardReview(step = 5) {
-      const wizNav = document.querySelectorAll('.NavLinks .NavLink')[0];
-      switchView('sec-wizard', wizNav);
+      switchView('sec-wizard');
       const card0 = document.getElementById('wizardCard0');
       if (card0) card0.style.display = 'none';
       wizardGotoStep(step);
@@ -6426,8 +6598,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       if (card0) card0.style.display = 'none';
       const secWizard = document.getElementById('sec-wizard');
       if (secWizard) secWizard.style.display = 'none';
-      const allNavBtn = document.querySelectorAll('.NavLinks .NavLink')[1];
-      switchView('all', allNavBtn);
+      switchView('all');
       initProjectContext();
     }
 
@@ -6444,10 +6615,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
           localStorage.removeItem('cti_scope_id');
           localStorage.removeItem('cti_selected_cadence');
           localStorage.removeItem('cti_selected_history_years');
+          localStorage.removeItem('cti_selected_history_months');
           localStorage.removeItem('cti_project_techs');
+          localStorage.removeItem('cti_project_versions');
           localStorage.removeItem('cti_skill_name');
         } catch (eLs) {}
         wzProjectTechs = [];
+        wzProjectVersions = {};
         wzSkillName = "";
         wzScanCompleted = false;
         document.documentElement.classList.remove('project-is-configured');
@@ -7207,17 +7381,22 @@ let wzIsProjectConfigured = false;
         onWizardCadenceChange(String(defSec));
       }
 
-      // Dat moc nam cao bao theo lua chon da luu hoac mac dinh
-      let targetYears = (rec && rec.default_history_years) ? rec.default_history_years : 3;
+      // Dat moc thoi gian cao bao theo lua chon da luu hoac mac dinh
+      let targetChoice = String((rec && rec.default_history_years) ? rec.default_history_years : 3);
       try {
         const savedHist = localStorage.getItem('cti_selected_history_years');
-        if (savedHist && ['1', '3', '5'].includes(savedHist)) {
-          targetYears = parseInt(savedHist, 10);
+        if (savedHist && ['1', '3', '5', 'custom_months'].includes(savedHist)) {
+          targetChoice = savedHist;
+        }
+        const savedMonths = localStorage.getItem('cti_selected_history_months');
+        const customInp = document.getElementById('wzCustomMonthsInput');
+        if (customInp && savedMonths) {
+          customInp.value = String(Math.max(1, Math.min(60, parseInt(savedMonths, 10) || 1)));
         }
       } catch (e) {}
       const rads = document.getElementsByName("wzHistory");
       rads.forEach(r => {
-        if (parseInt(r.value, 10) === targetYears) {
+        if (r.value === targetChoice) {
           r.checked = true;
         }
       });
@@ -7227,6 +7406,38 @@ let wzIsProjectConfigured = false;
       try {
         localStorage.setItem('cti_selected_history_years', String(val));
       } catch (e) {}
+    }
+
+    function selectCustomMonthsRadio() {
+      const customRadio = document.querySelector('input[name="wzHistory"][value="custom_months"]');
+      if (customRadio) customRadio.checked = true;
+      onWizardHistoryChange('custom_months');
+    }
+
+    function onWizardCustomMonthsInput(val) {
+      selectCustomMonthsRadio();
+      const parsed = Math.max(1, Math.min(60, parseInt(val, 10) || 1));
+      try {
+        localStorage.setItem('cti_selected_history_months', String(parsed));
+      } catch (e) {}
+    }
+
+    function getSelectedWizardHistoryPayload() {
+      const rads = document.getElementsByName("wzHistory");
+      let selectedVal = "3";
+      for (const r of rads) {
+        if (r.checked) {
+          selectedVal = r.value;
+          break;
+        }
+      }
+      if (selectedVal === "custom_months") {
+        const inp = document.getElementById("wzCustomMonthsInput");
+        const months = Math.max(1, Math.min(60, parseInt(inp ? inp.value : "1", 10) || 1));
+        if (inp) inp.value = String(months);
+        return { history_years: 1, history_months: months };
+      }
+      return { history_years: parseInt(selectedVal, 10) || 3, history_months: null };
     }
 
     
@@ -7415,6 +7626,12 @@ let wzIsProjectConfigured = false;
       wzTarget = d.target_path || wzTarget;
       wzScopeId = d.scope_id || wzScopeId;
       wzSelectedScopes = [d.scope_id || "SCOPE_WEB"];
+      if (Array.isArray(d.detected_techs) && d.detected_techs.length > 0) {
+        wzProjectTechs = d.detected_techs;
+      }
+      if (d.runtime_versions && typeof d.runtime_versions === 'object') {
+        wzProjectVersions = d.runtime_versions;
+      }
       syncScopeSelectorUI();
 
       const elTarget = document.getElementById("wzTargetName");
@@ -7505,7 +7722,7 @@ let wzIsProjectConfigured = false;
       const btn = document.getElementById("btnRunStep1") || document.getElementById("btnRunStep2Scan");
       if (btn) {
         btn.disabled = false;
-        btn.textContent = "[ 🔄 QUÉT LẠI DỰ ÁN ]";
+        btn.textContent = "Quét lại dự án";
       }
       wzScanCompleted = true;
     }
@@ -7991,12 +8208,16 @@ let wzIsProjectConfigured = false;
               } else if (Array.isArray(d.languages) && d.languages.length > 0) {
                 wzProjectTechs = d.languages;
               }
+              if (d.runtime_versions && typeof d.runtime_versions === 'object') {
+                wzProjectVersions = d.runtime_versions;
+              }
               try {
                 localStorage.setItem('cti_wizard_step', '2');
                 localStorage.setItem('cti_last_target', d.target_path || wzTarget);
                 localStorage.setItem('cti_scope_id', d.scope_id || wzScopeId);
                 localStorage.setItem('cti_last_scan_data', JSON.stringify(d));
                 localStorage.setItem('cti_project_techs', JSON.stringify(wzProjectTechs));
+                localStorage.setItem('cti_project_versions', JSON.stringify(wzProjectVersions));
               } catch (e) {}
 
               // Hiển thị khung kết quả & Điểm mấu chốt
@@ -8133,15 +8354,13 @@ let wzIsProjectConfigured = false;
       }
       updateLiveTicker(`[Bước 5] Đang kết nối kho tình báo an ninh mạng theo phân hệ [${wzScopeId}]...`);
 
-      const rads = document.getElementsByName("wzHistory");
-      let historyVal = 3;
-      for (const r of rads) { if (r.checked) historyVal = parseInt(r.value); }
+      const histPayload = getSelectedWizardHistoryPayload();
 
       try {
         const res = await fetch("/api/wizard/crawl-scope", {
           method: "POST",
           headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({ target: wzTarget, scope_id: wzScopeId, history_years: historyVal })
+          body: JSON.stringify({ target: wzTarget, scope_id: wzScopeId, ...histPayload })
         });
         const d = await res.json();
         if (d.status === "success") {
@@ -8149,6 +8368,10 @@ let wzIsProjectConfigured = false;
           if (Array.isArray(d.project_techs) && d.project_techs.length > 0) {
             wzProjectTechs = d.project_techs;
             try { localStorage.setItem('cti_project_techs', JSON.stringify(wzProjectTechs)); } catch (e) {}
+          }
+          if (d.project_runtime_versions && typeof d.project_runtime_versions === 'object') {
+            wzProjectVersions = d.project_runtime_versions;
+            try { localStorage.setItem('cti_project_versions', JSON.stringify(wzProjectVersions)); } catch (e) {}
           }
 
           if (d.scope_articles && d.scope_articles.length > 0) {
@@ -8163,6 +8386,9 @@ let wzIsProjectConfigured = false;
               content: art.content || art.excerpt || "",
               status: art.status || "pending",
               matched_project_techs: art.matched_project_techs || [],
+              stack_match_level: art.stack_match_level || "",
+              exact_version_matches: art.exact_version_matches || [],
+              stack_only_matches: art.stack_only_matches || [],
               is_direct_target: Boolean(art.is_direct_target),
               ioc_counts: {
                 cves: (art.cves || []).length,
@@ -8282,9 +8508,7 @@ let wzIsProjectConfigured = false;
     }
 
     async function wizardExecuteCrawl() {
-      const rads = document.getElementsByName("wzHistory");
-      let historyVal = 3;
-      for (const r of rads) { if (r.checked) historyVal = parseInt(r.value); }
+      const histPayload = getSelectedWizardHistoryPayload();
       
       const runBtn = document.getElementById("btnRunCrawl");
       if (runBtn) {
@@ -8312,7 +8536,7 @@ let wzIsProjectConfigured = false;
         const res = await fetch("/api/wizard/crawl-scope", {
           method: "POST",
           headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({ target: wzTarget, scope_id: wzScopeId, history_years: historyVal })
+          body: JSON.stringify({ target: wzTarget, scope_id: wzScopeId, ...histPayload })
         });
         const d = await res.json();
         if (d.status === "success") {
@@ -10229,6 +10453,7 @@ class WizardCrawlReq(BaseModel):
     target: str = ""
     scope_id: str = "SCOPE_WEB"
     history_years: int = 3
+    history_months: Optional[int] = None
 
 class WizardSynthReq(BaseModel):
     target: str = ""
@@ -10272,7 +10497,12 @@ def api_wizard_crawl_scope(req: WizardCrawlReq):
                 }, ensure_ascii=False, indent=2), encoding="utf-8")
             except Exception:
                 pass
-        return wizard_crawl_scope(target=req.target, scope_id=req.scope_id, history_years=req.history_years)
+        return wizard_crawl_scope(
+            target=req.target,
+            scope_id=req.scope_id,
+            history_years=req.history_years,
+            history_months=req.history_months,
+        )
     except Exception as e:
         import traceback
         traceback.print_exc()
@@ -11159,11 +11389,23 @@ def api_get_project_context(target: str = Query("")):
             scan_interval_sec=int(saved_sec)
         )
             
+    detected_techs: List[str] = []
+    detected_runtime_versions: Dict[str, str] = {}
+    try:
+        from apply_to_project import detect_project_scope
+        from wizard_api_service import extract_project_runtime_versions
+        _, detected_techs = detect_project_scope(p)
+        detected_runtime_versions = extract_project_runtime_versions(p)
+    except Exception:
+        pass
+
     return {
         "target_path": str(p),
         "target_name": p.name,
         "is_configured": is_configured,
-        "config": cfg_data
+        "config": cfg_data,
+        "project_techs": detected_techs,
+        "runtime_versions": detected_runtime_versions,
     }
 
 @app.post("/api/system/set-target")

@@ -772,17 +772,23 @@ def crawl_year_to_date_archive(
                 vulns = cisa_resp.json().get("vulnerabilities", [])
                 vulns_ytd = [v for v in vulns if (v.get("dateAdded") or "") >= since_date]
                 vulns_sorted = sorted(vulns_ytd, key=lambda v: v.get("dateAdded", ""), reverse=True)
-                # Nếu mốc thời gian nhiều năm (3 năm / 5 năm), lấy cân bằng theo từng năm để timeline phủ đủ toàn bộ giai đoạn
+                # Phân bổ cân bằng theo từng tháng (YYYY-MM) để 1 năm đủ 12 tháng, 3-5 năm phủ đều tới tận since_date
                 if len(vulns_sorted) > max_cisa:
-                    by_year: Dict[str, List[Dict[str, Any]]] = {}
+                    by_month: Dict[str, List[Dict[str, Any]]] = {}
                     for v in vulns_sorted:
-                        yr = (v.get("dateAdded") or "")[:4] or "2026"
-                        by_year.setdefault(yr, []).append(v)
-                    years_desc = sorted(by_year.keys(), reverse=True)
-                    per_year_cap = max(10, max_cisa // max(1, len(years_desc)))
+                        ym = (v.get("dateAdded") or "")[:7] or "2026-01"
+                        by_month.setdefault(ym, []).append(v)
+                    months_desc = sorted(by_month.keys(), reverse=True)
+                    per_month_cap = max(2, max_cisa // max(1, len(months_desc)))
                     balanced: List[Dict[str, Any]] = []
-                    for yr in years_desc:
-                        balanced.extend(by_year[yr][:per_year_cap])
+                    # Luôn giữ lại ít nhất 1 mục ở tháng cũ nhất sát since_date trước khi chia phần dư
+                    if months_desc:
+                        oldest_m = months_desc[-1]
+                        balanced.extend(by_month[oldest_m][-2:])
+                    for ym in months_desc:
+                        for item in by_month[ym][:per_month_cap]:
+                            if item not in balanced:
+                                balanced.append(item)
                     selected_vulns = balanced[:max_cisa]
                 else:
                     selected_vulns = vulns_sorted[:max_cisa]

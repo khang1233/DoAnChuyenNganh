@@ -225,3 +225,261 @@ def test_live_sync_skills_to_registered_project_preserves_config(monkeypatch):
         assert "updated_at" in updated_cfg
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_wizard_crawl_scope_triggers_ytd_backfill_for_one_year(monkeypatch):
+    import sqlite3
+    import apply_to_project
+    import wizard_api_service
+    import cti_crawler_service
+
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        test_db = tmp / "test_1yr.sqlite"
+        with sqlite3.connect(test_db) as conn:
+            conn.execute("""
+                CREATE TABLE articles_archive (
+                    article_id TEXT PRIMARY KEY,
+                    source_name TEXT,
+                    title TEXT,
+                    url TEXT,
+                    published_date TEXT,
+                    sort_ts TEXT,
+                    is_historical INTEGER,
+                    content TEXT,
+                    fetched_at_utc TEXT,
+                    status TEXT,
+                    processing_time_sec REAL,
+                    last_analyzed_at TEXT
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE ioc_knowledge_base (
+                    ioc_value TEXT PRIMARY KEY,
+                    ioc_type TEXT,
+                    reputation_score INTEGER,
+                    is_malicious INTEGER,
+                    vt_ratio TEXT,
+                    abuse_score INTEGER,
+                    shodan_ports TEXT,
+                    source_title TEXT,
+                    updated_at_utc TEXT
+                )
+            """)
+            # Seed 40 recent articles (~3 months only, matching user's 2026-09-19 -> 2026-12-05 gap)
+            for i in range(40):
+                conn.execute(
+                    "INSERT INTO articles_archive VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 'pending', 0.0, '')",
+                    (
+                        f"recent-{i}",
+                        "TheHackerNews",
+                        f"PHP RCE Advisory #{i} CVE-2026-100{i}",
+                        f"https://example.com/{i}",
+                        "2026-10-01",
+                        "2026-10-01 00:00:00",
+                        "Critical PHP RCE exploit and SQL injection vulnerability patch." * 5,
+                        "2026-12-05T00:00:00Z",
+                    ),
+                )
+            conn.commit()
+
+        ytd_calls = []
+        monkeypatch.setattr(wizard_api_service, "DB_PATH", test_db)
+        monkeypatch.setattr(apply_to_project, "DB_PATH", test_db)
+        monkeypatch.setattr(cti_crawler_service, "_init_archive_db", lambda: None)
+        monkeypatch.setattr(cti_crawler_service, "crawl_all_sources_and_archive", lambda limit_per_source=8: [])
+        monkeypatch.setattr(
+            cti_crawler_service,
+            "crawl_year_to_date_archive",
+            lambda since_date="2026-01-01", max_thn=600, max_cisa=350: ytd_calls.append((since_date, max_thn, max_cisa)) or {},
+        )
+
+        proj_dir = tmp / "proj"
+        proj_dir.mkdir()
+        (proj_dir / "index.php").write_text("<?php echo 'ok'; ?>", encoding="utf-8")
+
+        wizard_api_service.wizard_crawl_scope(str(proj_dir), "SCOPE_WEB", history_years=1, live_crawl=False)
+        assert len(ytd_calls) == 1, f"Expected 1-year backfill call, got {ytd_calls}"
+        assert ytd_calls[0][0] <= "2026-01-01"
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_extract_project_runtime_versions_detects_python_and_packages():
+    import json
+    import wizard_api_service
+
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        (tmp / ".venv").mkdir()
+        (tmp / ".venv" / "pyvenv.cfg").write_text("home = C:\\Python311\nversion = 3.11.9\n", encoding="utf-8")
+        (tmp / "requirements.txt").write_text("fastapi==0.110.0\nuvicorn>=0.27.0\n", encoding="utf-8")
+        (tmp / "package.json").write_text(
+            json.dumps({
+                "engines": {"node": "20.11.0"},
+                "dependencies": {"express": "^4.18.2"},
+            }),
+            encoding="utf-8",
+        )
+        (tmp / "app.py").write_text("from fastapi import FastAPI\napp = FastAPI()\n", encoding="utf-8")
+
+        versions = wizard_api_service.extract_project_runtime_versions(tmp)
+        assert versions["Python"] == "3.11.9"
+        assert versions["FastAPI"] == "0.110.0"
+        assert versions["Uvicorn"] == "0.27.0"
+        assert versions["Node.js"] == "20.11.0"
+        assert versions["Express"] == "4.18.2"
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_evaluate_article_stack_match_amber_vs_red():
+    import wizard_api_service
+
+    techs = ["Python (2)", "FastAPI"]
+    versions = {"Python": "3.11.9", "FastAPI": "0.110.0"}
+
+    # 1. Mentions Python with NO version -> STACK_ONLY (Amber)
+    m1 = wizard_api_service.evaluate_article_stack_match(
+        "Suspected Vietnam-Linked Hackers Deploy Python Backdoor",
+        "Threat actors used a custom Python loader script to maintain persistence.",
+        techs,
+        versions,
+    )
+    assert m1["match_level"] == "STACK_ONLY"
+    assert "Python" in m1["matched_techs"]
+
+    # 2. Mentions different Python version (3.9) -> STACK_ONLY (Amber)
+    m2 = wizard_api_service.evaluate_article_stack_match(
+        "Advisory for Legacy Python 3.9 Interpreter Bug",
+        "Affects Python 3.9.2 on Linux servers only.",
+        techs,
+        versions,
+    )
+    assert m2["match_level"] == "STACK_ONLY"
+    assert not m2["exact_version_matches"]
+
+    # 3. Mentions exact minor version Python 3.11 / range before 3.12 -> EXACT_VERSION (Red)
+    m3 = wizard_api_service.evaluate_article_stack_match(
+        "Critical Vulnerability in Python before 3.12",
+        "CPython Python 3.11 and earlier releases allow path traversal in tarfile.",
+        techs,
+        versions,
+    )
+    assert m3["match_level"] == "EXACT_VERSION"
+    assert any(item["tech"] == "Python" for item in m3["exact_version_matches"])
+
+    # 4. Mentions exact package version FastAPI 0.110.0 -> EXACT_VERSION (Red)
+    m4 = wizard_api_service.evaluate_article_stack_match(
+        "FastAPI Denial of Service Disclosure",
+        "Applications running FastAPI 0.110.0 via ReDoS payload are vulnerable.",
+        techs,
+        versions,
+    )
+    assert m4["match_level"] == "EXACT_VERSION"
+    assert any(item["tech"] == "FastAPI" for item in m4["exact_version_matches"])
+
+
+def test_wizard_crawl_scope_supports_custom_months_window(monkeypatch):
+    import sqlite3
+    from datetime import datetime, timedelta
+    import apply_to_project
+    import wizard_api_service
+    import cti_crawler_service
+
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        test_db = tmp / "test_months.sqlite"
+        now_dt = datetime.now()
+        recent_ts = (now_dt - timedelta(days=10)).strftime("%Y-%m-%d %H:%M:%S")
+        recent_date = recent_ts[:10]
+        old_ts = (now_dt - timedelta(days=200)).strftime("%Y-%m-%d %H:%M:%S")
+        old_date = old_ts[:10]
+
+        with sqlite3.connect(test_db) as conn:
+            conn.execute("""
+                CREATE TABLE articles_archive (
+                    article_id TEXT PRIMARY KEY,
+                    source_name TEXT,
+                    title TEXT,
+                    url TEXT,
+                    published_date TEXT,
+                    sort_ts TEXT,
+                    is_historical INTEGER,
+                    content TEXT,
+                    fetched_at_utc TEXT,
+                    status TEXT,
+                    processing_time_sec REAL,
+                    last_analyzed_at TEXT
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE ioc_knowledge_base (
+                    ioc_value TEXT PRIMARY KEY,
+                    ioc_type TEXT,
+                    reputation_score INTEGER,
+                    is_malicious INTEGER,
+                    vt_ratio TEXT,
+                    abuse_score INTEGER,
+                    shodan_ports TEXT,
+                    source_title TEXT,
+                    updated_at_utc TEXT
+                )
+            """)
+            for i in range(15):
+                conn.execute(
+                    "INSERT INTO articles_archive VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 'pending', 0.0, '')",
+                    (
+                        f"recent-m-{i}",
+                        "TheHackerNews",
+                        f"Recent Web API RCE CVE-2026-200{i}",
+                        f"https://example.com/r/{i}",
+                        recent_date,
+                        recent_ts,
+                        "Critical web api php exploit and sql injection vulnerability." * 4,
+                        recent_ts,
+                    ),
+                )
+            for i in range(10):
+                conn.execute(
+                    "INSERT INTO articles_archive VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 'pending', 0.0, '')",
+                    (
+                        f"old-m-{i}",
+                        "TheHackerNews",
+                        f"Old Web API Advisory #{i}",
+                        f"https://example.com/o/{i}",
+                        old_date,
+                        old_ts,
+                        "Old web api php vulnerability from 200 days ago." * 4,
+                        old_ts,
+                    ),
+                )
+            conn.commit()
+
+        ytd_calls = []
+        monkeypatch.setattr(wizard_api_service, "DB_PATH", test_db)
+        monkeypatch.setattr(apply_to_project, "DB_PATH", test_db)
+        monkeypatch.setattr(cti_crawler_service, "_init_archive_db", lambda: None)
+        monkeypatch.setattr(cti_crawler_service, "crawl_all_sources_and_archive", lambda limit_per_source=8: [])
+        monkeypatch.setattr(
+            cti_crawler_service,
+            "crawl_year_to_date_archive",
+            lambda since_date="2026-01-01", max_thn=600, max_cisa=350: ytd_calls.append((since_date, max_thn, max_cisa)) or {},
+        )
+
+        proj_dir = tmp / "proj"
+        proj_dir.mkdir()
+        (proj_dir / "index.php").write_text("<?php echo 'ok'; ?>", encoding="utf-8")
+
+        res = wizard_api_service.wizard_crawl_scope(
+            str(proj_dir), "SCOPE_WEB", history_years=1, live_crawl=False, history_months=1
+        )
+        assert res["history_months"] == 1
+        returned_ids = {a["article_id"] for a in res["scope_articles"]}
+        assert len(returned_ids) == 15
+        assert all(aid.startswith("recent-m-") for aid in returned_ids)
+        if ytd_calls:
+            assert ytd_calls[0][1] <= 30
+            assert ytd_calls[0][2] <= 20
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
