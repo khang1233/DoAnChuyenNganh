@@ -3116,6 +3116,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     let isServerScanning = false;
     let isServerQueueRunning = false;
     let lastCompletedArticleCount = -1;
+    let wzScopedArticlesLoaded = false;
 
     async function syncWithServerDaemon() {
       try {
@@ -3178,11 +3179,15 @@ HTML_PAGE = r"""<!DOCTYPE html>
         }
 
         if (lastCompletedArticleCount !== -1 && d.completed_count !== lastCompletedArticleCount) {
-          await loadArticles(currentFilter, false);
-          setStageState(5, 'done', '', '', 100);
-          updateLiveTicker(`[Server Tự Động 24/7] Hoàn tất 1 bài báo! Tổng tiến độ: ${d.completed_count}/${d.total_articles} bài (${Math.round((d.completed_count / d.total_articles) * 100)}%).`);
-          const stText = document.getElementById('statusText');
-          if (stText) stText.textContent = `Server AI: Đã xử lý ${d.completed_count}/${d.total_articles} bài báo. Sẵn sàng nhận lệnh mới.`;
+          if (!isQueueWorkerRunning && !wzScopedArticlesLoaded) {
+            await loadArticles(currentFilter, false);
+          }
+          if (!isQueueWorkerRunning) {
+            setStageState(5, 'done', '', '', 100);
+            updateLiveTicker(`[Server Tự Động 24/7] Hoàn tất 1 bài báo! Tổng tiến độ: ${d.completed_count}/${d.total_articles} bài (${Math.round((d.completed_count / Math.max(1, d.total_articles)) * 100)}%).`);
+            const stText = document.getElementById('statusText');
+            if (stText) stText.textContent = `Server AI: Đã xử lý ${d.completed_count}/${d.total_articles} bài báo. Sẵn sàng nhận lệnh mới.`;
+          }
         }
         lastCompletedArticleCount = d.completed_count;
       } catch (e) {
@@ -3357,8 +3362,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
     async function loadArticles(sourceFilter = 'ALL', autoSelect = false) {
       try {
         const minDate = getActiveWindowMinDate();
-        const url = `/api/articles?source=${encodeURIComponent(sourceFilter)}` + (minDate ? `&min_date=${encodeURIComponent(minDate)}` : '');
-        const res = await fetch(url);
+        const activeScope = (typeof wzScopeId === 'string' && wzScopeId && wzScopeId !== 'SCOPE_ALL') ? wzScopeId : '';
+        const params = new URLSearchParams({ source: sourceFilter });
+        if (minDate) params.set('min_date', minDate);
+        if (activeScope && sourceFilter === 'ALL') params.set('scope_id', activeScope);
+        const res = await fetch(`/api/articles?${params.toString()}`);
         const newArticles = await res.json();
 
         articles = newArticles;
@@ -4163,6 +4171,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
         displayedArticles = displayedArticles.filter(a => {
           const st = a.status || 'pending';
           return st === 'pending' || st === 'processing';
+        });
+        displayedArticles.sort((a, b) => {
+          const pa = (a.status === 'processing') ? 0 : 1;
+          const pb = (b.status === 'processing') ? 0 : 1;
+          return pa - pb;
         });
       } else if (statusFilterVal !== 'ALL') {
         displayedArticles = displayedArticles.filter(a => (a.status || 'pending') === statusFilterVal);
@@ -5801,10 +5814,17 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
         const nowIso = new Date().toISOString().replace('T', ' ').slice(0, 19);
 
-        // Cập nhật trạng thái 'Hoàn thành'
+        // Cập nhật trạng thái 'Hoàn thành' trên cả bản gốc lẫn danh sách hiện tại
         art.status = 'completed';
         art.processing_time_sec = durationSec;
         art.last_analyzed_at = nowIso;
+
+        const liveArt = articles.find(a => a.article_id === art.article_id);
+        if (liveArt) {
+          liveArt.status = 'completed';
+          liveArt.processing_time_sec = durationSec;
+          liveArt.last_analyzed_at = nowIso;
+        }
 
         const hArt = allHistoryArticles.find(a => a.article_id === art.article_id);
         if (hArt) {
@@ -6601,6 +6621,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         } catch (eLs) {}
         wzProjectTechs = [];
         wzProjectVersions = {};
+        wzScopedArticlesLoaded = false;
         wzSkillName = "";
         wzScanCompleted = false;
         document.documentElement.classList.remove('project-is-configured');
@@ -8358,6 +8379,7 @@ let wzIsProjectConfigured = false;
           }
 
           if (Array.isArray(d.scope_articles)) {
+            wzScopedArticlesLoaded = true;
             articles = d.scope_articles.map((art, idx) => ({
               article_id: art.article_id,
               source: art.source_name || "CTI Feed",
@@ -8981,10 +9003,18 @@ def api_find_article_by_ioc(ioc: str = Query("")):
 
 
 @app.get("/api/articles")
-def api_get_articles(source: str = Query("ALL"), min_date: str = Query("")):
+def api_get_articles(source: str = Query("ALL"), min_date: str = Query(""), scope_id: str = Query("")):
     arts = get_archived_articles(source_filter=source, min_date=min_date)
     if not arts and source == "ALL" and not min_date:
         arts = crawl_all_sources_and_archive(limit_per_source=8)
+    if scope_id and scope_id != "SCOPE_ALL" and arts:
+        try:
+            from wizard_api_service import compute_scope_relevance
+            scoped = [a for a in arts if compute_scope_relevance(scope_id, a.get("title", ""), a.get("content", "")) >= 20]
+            if scoped:
+                arts = scoped
+        except Exception:
+            pass
     return arts
 
 
