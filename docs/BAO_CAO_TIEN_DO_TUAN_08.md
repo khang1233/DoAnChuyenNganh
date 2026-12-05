@@ -9,6 +9,7 @@
   - Nguyễn Phi Phúc - MSSV: 2387701131 - Lớp: 23DATA1 - Nhóm trưởng
   - Trần Minh Khang - MSSV: 2387700027 - Lớp: 23DATA1 - Thành viên
   - Nguyễn Nhật Lâm - MSSV: 2387700036 - Lớp: 23DATA1 - Thành viên
+- **Video demo hệ thống trên YouTube**: https://www.youtube.com/watch?v=90T_0cU6qX8
 
 ---
 
@@ -105,6 +106,10 @@ Nhóm tiến hành thử nghiệm cùng một quy trình kiểm toán bề mặt
 | Phân loại mức độ và lọc báo nhầm | Xếp Fail-Open Webhook ở mức High và chưa có bước lọc False Positive | Nâng chuẩn Fail-Open Payment lên mức CRITICAL và tách riêng Mục 1.3 loại trừ False Positive tại `check_completed.py` và `app_web.py` | Phân loại chính xác, tránh sửa nhầm vị trí an toàn |
 | Định lượng tin cậy và kiểm chứng | Đánh giá định tính mức High hoặc Medium | Định lượng độ tin cậy 92% đến 98% kèm điểm xAI Trust Score 94,5/100 từ `trust_score_breakdown.json` và tiêu chí kiểm chứng riêng cho từng lỗ hổng | Minh bạch bằng chứng, loại bỏ suy đoán hộp đen |
 | Kết quả sau khi tái cấu trúc mã nguồn | Không vá nhóm lỗi Path Traversal tại `db.js` và `shell=True` tại `sync.py` do bước đầu bỏ sót | Tái cấu trúc lớp dùng chung `securityUtils.js` trên cả 4 phân hệ; kiểm tra cú pháp 10 tệp Backend đạt 0 lỗi, Node.js Security Suite đạt 7 / 7 ca, Python Security Suite đạt 3 / 3 ca và build Frontend Vite đạt 1.858 mô-đun 0 lỗi | Triệt tiêu tận gốc lỗ hổng và giữ nguyên luồng người dùng thật |
+
+### 4.4. Video trình diễn hệ thống và thực nghiệm đối chứng
+
+- Đường dẫn video thuyết minh trực tiếp trên YouTube: https://www.youtube.com/watch?v=90T_0cU6qX8
 
 ---
 

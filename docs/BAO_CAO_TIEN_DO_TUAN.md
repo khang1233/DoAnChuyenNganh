@@ -232,4 +232,5 @@ Toàn bộ quá trình chạy tự động 50 bản tin với mô hình `qwen3:8
 - Kiểm thử tự động `pytest` đạt **20 / 20 ca**, kiểm tra `python -m py_compile` và `node --check` trên toàn bộ mã nguồn Python và JavaScript giao diện đều thoát mã 0.
 - Thực nghiệm đối chứng `testCTI_after1` phát hiện thêm 4 lỗ hổng sâu gồm Path Traversal xóa tệp HTML tại `db.js`, Command Injection dùng `shell=True` tại `sync.py`, PRNG yếu và lộ token văn bản rõ so với bản `testCTI_before`, đồng thời đạt 4 / 4 bộ kiểm thử sau tái cấu trúc gồm `node --check` 10 tệp Backend 0 lỗi, Node.js Security Suite 7 / 7 ca, Python Security Suite 3 / 3 ca và build Frontend Vite 1.858 mô-đun 0 lỗi.
 - Chỉ số thực nghiệm trên 50 bản tin CTI duy trì mức Precision 98,44%, Recall 90,49%, F1-Score 94,30%, tỷ lệ bịa đặt 0,00% và dẫn chứng nguyên văn 100,00%.
+- Video demo vận hành và thực nghiệm đối chứng trên YouTube: https://www.youtube.com/watch?v=90T_0cU6qX8
 - Hạn chế còn lại: hệ thống mới đồng bộ kỹ năng phòng thủ ở máy cục bộ chứ chưa tự động mở Pull Request lên kho lưu trữ từ xa, và tốc độ xử lý bài báo dài phụ thuộc dung lượng VRAM của thiết bị trạm.

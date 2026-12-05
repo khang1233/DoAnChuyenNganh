@@ -2,6 +2,8 @@
 
 Hệ thống tiếp nhận bản tin tình báo an ninh mạng (CTI), sử dụng **Local AI Agent (Ollama: Qwen 2.5 7B / Qwen 3 8B)** để trích xuất chính xác các chỉ số xâm nhập (IOC: IP, Domain, URL, MD5, SHA256, CVE) kèm bằng chứng trích dẫn nguyên văn (xAI Grounding), từ đó tự động đóng gói thành **Bộ Kỹ Năng Tác Tử (Agentic Defense Skill Package: `SKILL.md`, `manifest.json`, `scripts/verify_threat.py`, `references/`)**.
 
+> **Video Demo hệ thống (YouTube):** [Xem Video Demo trực tiếp tại đây](https://www.youtube.com/watch?v=90T_0cU6qX8) (`https://www.youtube.com/watch?v=90T_0cU6qX8`)
+
 ---
 
 ## HƯỚNG DẪN CHẠY THỬ NHANH TRÊN MÁY BẤT KỲ (CHO NGƯỜI MỚI)
@@ -121,6 +123,7 @@ defense_skills/<skill-name>/
 ## 📚 TÀI LIỆU HƯỚNG DẪN & BÁO CÁO ĐỒ ÁN
 
 Toàn bộ tài liệu chi tiết của đồ án được tổ chức gọn gàng trong thư mục [docs/](docs/):
+- **Video Demo vận hành & thực nghiệm Before–After (YouTube)**: [https://www.youtube.com/watch?v=90T_0cU6qX8](https://www.youtube.com/watch?v=90T_0cU6qX8)
 - **Báo cáo thực nghiệm 50 bài CTI (Word)**: [docs/BAO_CAO_THUC_NGHIEM_50_BAI_CTI.docx](docs/BAO_CAO_THUC_NGHIEM_50_BAI_CTI.docx)
 - **Báo cáo thực nghiệm 50 bài CTI (Markdown)**: [docs/BAO_CAO_THUC_NGHIEM_50_BAI_CTI.md](docs/BAO_CAO_THUC_NGHIEM_50_BAI_CTI.md)
 - **Báo cáo tiến độ Tuần 08 (PDF nộp bài)**: [docs/BAO_CAO_TIEN_DO_TUAN_08.pdf](docs/BAO_CAO_TIEN_DO_TUAN_08.pdf)
