@@ -3,6 +3,8 @@
 Hệ thống tiếp nhận bản tin tình báo an ninh mạng (CTI), sử dụng **Local AI Agent (Ollama: Qwen 2.5 7B / Qwen 3 8B)** để trích xuất chính xác các chỉ số xâm nhập (IOC: IP, Domain, URL, MD5, SHA256, CVE) kèm bằng chứng trích dẫn nguyên văn (xAI Grounding), từ đó tự động đóng gói thành **Bộ Kỹ Năng Tác Tử (Agentic Defense Skill Package: `SKILL.md`, `manifest.json`, `scripts/verify_threat.py`, `references/`)**.
 
 > **Video Demo hệ thống (YouTube):** [Xem Video Demo trực tiếp tại đây](https://www.youtube.com/watch?v=90T_0cU6qX8) (`https://www.youtube.com/watch?v=90T_0cU6qX8`)
+>
+> **Báo cáo Đồ án Chuyên ngành (PDF / Word):** [Xem trực tiếp bản PDF tại đây](https://github.com/khang1233/DoAnChuyenNganh/blob/main/docs/Bao_Cao_Do_An_CTI_AI_Agent.pdf) | [Tải bản Word (.docx)](https://github.com/khang1233/DoAnChuyenNganh/blob/main/docs/Bao_Cao_Do_An_CTI_AI_Agent.docx) (`docs/Bao_Cao_Do_An_CTI_AI_Agent.docx`)
 
 ---
 
