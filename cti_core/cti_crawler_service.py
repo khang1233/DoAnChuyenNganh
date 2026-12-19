@@ -1330,16 +1330,67 @@ def fetch_rss_feeds(limit: int = 5) -> List[Dict[str, Any]]:
     ]
 
 
-def scrape_article_text(url: str) -> Dict[str, Any]:
-    """Verbatim Article Scraper: Tải trực tiếp toàn văn nguyên bản (Verbatim) 1 bài báo bất kỳ từ URL."""
+def _is_safe_public_scrape_url(url: str) -> tuple[bool, str]:
+    """Fail-Closed SSRF Guard: chỉ cho phép HTTP/HTTPS tới IP công cộng (chặn loopback/RFC1918/metadata)."""
+    import ipaddress
+    import socket
+
+    raw = (url or "").strip()
+    if not raw:
+        return False, "URL trống."
+    parsed = urlparse(raw)
+    if parsed.scheme.lower() not in ("http", "https"):
+        return False, f"Giao thức không được phép: {parsed.scheme or 'none'}"
+    host = (parsed.hostname or "").strip().lower()
+    if not host or host in ("localhost", "localhost.localdomain") or host.endswith((".local", ".internal")):
+        return False, f"Hostname nội bộ bị chặn: {host}"
     try:
-        resp = requests.get(url, headers=DEFAULT_HEADERS, timeout=12)
+        ip_literal = ipaddress.ip_address(host)
+        if ip_literal.is_private or ip_literal.is_loopback or ip_literal.is_link_local or ip_literal.is_multicast or ip_literal.is_unspecified or ip_literal.is_reserved:
+            return False, f"Địa chỉ IP nội bộ/đặc biệt bị chặn: {host}"
+        return True, ""
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme.lower() == "https" else 80), proto=socket.IPPROTO_TCP)
+    except Exception as exc:
+        return False, f"Không thể phân giải DNS cho {host}: {exc}"
+    if not infos:
+        return False, f"Không tìm thấy địa chỉ IP cho {host}"
+    for info in infos:
+        ip_str = info[4][0]
+        try:
+            addr = ipaddress.ip_address(ip_str)
+            if addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_multicast or addr.is_unspecified or addr.is_reserved:
+                return False, f"Tên miền {host} phân giải tới IP nội bộ bị chặn ({ip_str})"
+        except ValueError:
+            return False, f"Địa chỉ IP không hợp lệ: {ip_str}"
+    return True, ""
+
+
+def scrape_article_text(url: str) -> Dict[str, Any]:
+    """Verbatim Article Scraper: Tải trực tiếp toàn văn nguyên bản (Verbatim) 1 bài báo công khai từ URL (có chống SSRF)."""
+    try:
+        current_url = (url or "").strip()
+        resp = None
+        for _ in range(4):
+            ok, reason = _is_safe_public_scrape_url(current_url)
+            if not ok:
+                return {"url": url, "title": "URL bị chặn (SSRF Guard)", "content": "", "error": reason, "status": "error"}
+            resp = requests.get(current_url, headers=DEFAULT_HEADERS, timeout=12, allow_redirects=False)
+            if resp.is_redirect and resp.headers.get("Location"):
+                from urllib.parse import urljoin
+                current_url = urljoin(current_url, resp.headers["Location"])
+                continue
+            break
+        if resp is None:
+            return {"url": url, "title": "Lỗi tải URL", "content": "", "error": "Không nhận được phản hồi", "status": "error"}
         resp.raise_for_status()
         if not resp.encoding or resp.encoding.lower() in ("iso-8859-1", "latin-1"):
             resp.encoding = resp.apparent_encoding or "utf-8"
         raw_html = resp.text
         title_match = re.search(r"<title[^>]*>(.*?)</title>", raw_html, flags=re.IGNORECASE | re.DOTALL)
-        title = _clean_html_inline(title_match.group(1)) if title_match else url
+        title = _clean_html_inline(title_match.group(1)) if title_match else current_url
 
         # Nếu là thehackernews.com thì ưu tiên vùng #articlebody
         m_thn = re.search(
@@ -1350,7 +1401,7 @@ def scrape_article_text(url: str) -> Dict[str, Any]:
         target_html = m_thn.group(1) if m_thn else raw_html
         full_text = _extract_verbatim_article_excerpt(target_html, max_ioc_lines=30)
         return {
-            "url": url,
+            "url": current_url,
             "title": title,
             "content": full_text[:10000],
             "char_length": len(full_text),

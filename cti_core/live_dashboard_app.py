@@ -1,15 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-HỆ THỐNG AUTONOMOUS CTI AI AGENT — TERMINAL CLI (TMUX / BASH MAINFRAME EDITION)
-Chạy tại: http://127.0.0.1:8765
-Thiết kế:
-- Phong cách Terminal CLI (Cyber-Industrial / ZSH-BASH Shell / TMUX Panes):
-  + Phosphor Black (#0a0a0a), Terminal Neon Green (#33ff00), Amber Warning (#ffb000),
-    Dimmed Green Border (#1f521f), Critical Error Red (#ff3333).
-  + Monospace Supremacy: 100% JetBrains Mono & Fira Code trên mọi thành phần.
-  + Góc vuông tuyệt đối 0px, viền cửa sổ 1px solid/dashed kiểu tmux panes (+--- WINDOW TITLE ---+),
-    nút bấm đóng ngoặc vuông [ INITIATE ] với hiệu ứng đảo màu (Inverted Video) khi hover/active,
-    ô nhập liệu kiểu shell prompt (root@cti-agent:~$), con trỏ nhấp nháy █ và lớp phủ CRT Scanlines.
+CTI Defense Console — Local AI CTI Analysis & Living Agentic Skill Workbench.
+Runs at http://127.0.0.1:8765 (WAF Sandbox Probe at :8766, Benchmark at :8780).
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -113,23 +105,43 @@ def init_project_registry_db():
     except Exception:
         pass
 
-def record_project_configuration(target_path: Path, scope_id: str, scope_name: str, skill_name: str, scan_interval_sec: int, article_id: str = ""):
+def record_project_configuration(
+    target_path: Path,
+    scope_id: str,
+    scope_name: str,
+    skill_name: str,
+    scan_interval_sec: int,
+    article_id: str = "",
+    detected_techs: Optional[List[str]] = None,
+    runtime_versions: Optional[Dict[str, str]] = None,
+):
     global ACTIVE_TARGET_PROJECT
     p = target_path.resolve()
     ACTIVE_TARGET_PROJECT = str(p)
+    cfg_file = p / ".cti_defense.json"
+    existing_meta: Dict[str, Any] = {}
+    if cfg_file.exists():
+        try:
+            existing_meta = json.loads(cfg_file.read_text(encoding="utf-8"))
+        except Exception:
+            existing_meta = {}
     cfg_data = {
+        **existing_meta,
         "project_name": p.name,
         "project_path": str(p),
         "scope_id": scope_id,
         "scope_name": scope_name,
         "skill_name": skill_name,
-        "article_id": article_id,
+        "article_id": article_id or existing_meta.get("article_id", ""),
         "scan_interval_sec": int(scan_interval_sec),
-        "configured_at": datetime.now().isoformat(),
+        "detected_techs": list(detected_techs) if detected_techs is not None else list(existing_meta.get("detected_techs") or []),
+        "runtime_versions": dict(runtime_versions) if runtime_versions is not None else dict(existing_meta.get("runtime_versions") or {}),
+        "configured_at": existing_meta.get("configured_at") or datetime.now().isoformat(),
+        "updated_at": datetime.now().isoformat(),
         "status": "PROTECTED"
     }
     try:
-        (p / ".cti_defense.json").write_text(json.dumps(cfg_data, indent=2, ensure_ascii=False), encoding="utf-8")
+        cfg_file.write_text(json.dumps(cfg_data, indent=2, ensure_ascii=False), encoding="utf-8")
     except Exception:
         pass
     try:
@@ -150,7 +162,7 @@ def record_project_configuration(target_path: Path, scope_id: str, scope_name: s
                     scope_id,
                     scope_name,
                     skill_name,
-                    article_id,
+                    cfg_data["article_id"],
                     int(scan_interval_sec),
                     cfg_data["configured_at"],
                     datetime.now().isoformat()
@@ -279,241 +291,493 @@ HTML_PAGE = r"""<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AUTONOMOUS CTI — LOCAL AI AGENT</title>
+  <title>CTI Defense — Local AI Agent</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg-page: #f8fafc;
-      --bg-card: #ffffff;
-      --bg-subtle: #f1f5f9;
-      --bg-input: #ffffff;
-      --border-main: #e2e8f0;
-      --border-dark: #cbd5e1;
-      --border-focus: #3b82f6;
-      --text-main: #0f172a;
-      --text-muted: #64748b;
-      --primary: #2563eb;
-      --primary-hover: #1d4ed8;
-      --primary-subtle: #eff6ff;
-      --amber: #b45309;
-      --amber-bg: #fffbeb;
-      --amber-border: #fcd34d;
-      --danger: #b91c1c;
-      --danger-bg: #fef2f2;
-      --danger-border: #fca5a5;
-      --safe: #15803d;
-      --safe-bg: #f0fdf4;
-      --safe-border: #86efac;
+      --bg-page: #0b0d10;
+      --bg-sidebar: #0e1116;
+      --bg-card: #12151b;
+      --bg-subtle: #161a22;
+      --bg-raised: #1c212b;
+      --bg-input: #0e1116;
+      --border-main: rgba(255, 255, 255, 0.08);
+      --border-dark: rgba(255, 255, 255, 0.14);
+      --border-focus: #58a6ff;
 
-      /* Backward compatibility */
-      --green-main: #2563eb;
-      --green-border: #cbd5e1;
-      --green-dim: #e2e8f0;
-      --bg-dark: #f8fafc;
-      --bg-box: #ffffff;
-      --gold: #2563eb;
-      --gold-light: #3b82f6;
-      --pewter: #64748b;
-      --fg-secondary: #2563eb;
-      --fg-primary: #0f172a;
-      --fg-dim: #64748b;
-      --fg-error: #b91c1c;
+      --text-main: #edf0f4;
+      --text-secondary: #a8b2c0;
+      --text-muted: #7a8494;
+
+      --primary: #58a6ff;
+      --primary-hover: #79b8ff;
+      --primary-subtle: rgba(88, 166, 255, 0.12);
+
+      --cta-bg: #f1f5f9;
+      --cta-text: #0b0d10;
+      --cta-hover: #ffffff;
+
+      --amber: #e5a93c;
+      --amber-bg: rgba(229, 169, 60, 0.12);
+      --amber-border: rgba(229, 169, 60, 0.34);
+
+      --danger: #f0655e;
+      --danger-bg: rgba(240, 101, 94, 0.12);
+      --danger-border: rgba(240, 101, 94, 0.34);
+
+      --safe: #4cc38a;
+      --safe-bg: rgba(76, 195, 138, 0.12);
+      --safe-border: rgba(76, 195, 138, 0.32);
+
+      --info: #58a6ff;
+      --info-bg: rgba(88, 166, 255, 0.12);
+      --info-border: rgba(88, 166, 255, 0.32);
+
+      --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+      /* Backward compatibility aliases */
+      --green-main: #4cc38a;
+      --green-border: rgba(255, 255, 255, 0.12);
+      --green-dim: rgba(255, 255, 255, 0.08);
+      --bg-dark: #0b0d10;
+      --bg-box: #12151b;
+      --gold: #e5a93c;
+      --gold-light: #f0c060;
+      --pewter: #7a8494;
+      --fg-secondary: #58a6ff;
+      --fg-primary: #edf0f4;
+      --fg-dim: #7a8494;
+      --fg-error: #f0655e;
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
-    body {
+    html, body {
       background-color: var(--bg-page);
       color: var(--text-main);
-      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      font-size: 14px;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
       line-height: 1.5;
       min-height: 100vh;
       -webkit-font-smoothing: antialiased;
     }
 
-    code, pre, .mono {
-      font-family: 'JetBrains Mono', Consolas, monospace;
-    }
+    code, pre, .mono { font-family: var(--font-mono); }
+
+    a { color: var(--primary); }
 
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: var(--bg-page); }
-    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
-    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.24); }
 
-    /* ================= TOP NAVBAR ================= */
+    /* ================= TOP HEADER ================= */
     .TopNav {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 12px 28px;
+      padding: 12px 24px;
+      min-height: 60px;
       border-bottom: 1px solid var(--border-main);
-      background: #ffffff;
+      background: var(--bg-sidebar);
       position: sticky;
       top: 0;
       z-index: 100;
+      gap: 16px;
       flex-wrap: wrap;
-      gap: 14px;
-      box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
     }
 
+    .NavBrandWrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .BrandMark {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border-dark);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
     .NavBrand {
       display: flex;
       align-items: center;
-      gap: 10px;
-      font-size: 17px;
-      font-weight: 700;
+      gap: 8px;
+      font-size: 15.5px;
+      font-weight: 600;
       color: var(--text-main);
       letter-spacing: -0.01em;
+      line-height: 1.2;
     }
-    .NavBrandTag {
+    .NavBrandMeta {
+      font-family: var(--font-mono);
       font-size: 11px;
-      font-weight: 600;
-      padding: 2px 8px;
-      background: var(--primary-subtle);
-      color: var(--primary);
-      border: 1px solid #bfdbfe;
-      border-radius: 4px;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+    .NavBrandSub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
     }
 
-    .NavLinks {
+    .NavRight {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       flex-wrap: wrap;
     }
 
+    .HostChip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-main);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    /* ================= CONTROLS ================= */
+    .CleanSelect, .CleanInput, select, input[type="text"], input[type="number"], textarea {
+      background: var(--bg-input);
+      color: var(--text-main);
+      border: 1px solid var(--border-dark);
+      padding: 7px 12px;
+      font-size: 13px;
+      font-family: var(--font-sans);
+      border-radius: 8px;
+      outline: none;
+      transition: border-color 140ms var(--ease), background-color 140ms var(--ease);
+    }
+    .CleanSelect:focus, .CleanInput:focus, select:focus, input[type="text"]:focus, input[type="number"]:focus, textarea:focus {
+      border-color: var(--border-focus);
+    }
+    .CleanSelect option { background: #141820; color: var(--text-main); }
+
+    .CleanBtn {
+      background: var(--bg-raised);
+      color: var(--text-main);
+      border: 1px solid var(--border-dark);
+      padding: 7px 14px;
+      height: 32px;
+      font-size: 12.5px;
+      font-weight: 500;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease), transform 120ms var(--ease);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .CleanBtn:hover {
+      background: #232936;
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+    .CleanBtn:active { transform: scale(0.98); }
+    .CleanBtn.active, .CleanBtn.btn-primary {
+      background: var(--cta-bg);
+      color: var(--cta-text);
+      border-color: var(--cta-bg);
+      font-weight: 600;
+    }
+    .CleanBtn.btn-primary:hover {
+      background: var(--cta-hover);
+      border-color: var(--cta-hover);
+    }
+    .CleanBtn.btn-danger-quiet {
+      background: var(--bg-card);
+      color: var(--danger);
+      border-color: var(--danger-border);
+    }
+    .CleanBtn.btn-danger-quiet:hover {
+      background: var(--danger-bg);
+    }
+    .CleanBtn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .BtnMiniProof {
+      background: var(--bg-raised);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-main);
+      padding: 3px 9px;
+      font-size: 11.5px;
+      font-weight: 500;
+      border-radius: 6px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: border-color 140ms var(--ease), color 140ms var(--ease), background-color 140ms var(--ease);
+    }
+    .BtnMiniProof:hover {
+      border-color: var(--border-dark);
+      color: var(--text-main);
+      background: #232936;
+    }
+
+    /* ================= PAGE CONTAINER & KPI STRIP ================= */
+    .MainWrap {
+      max-width: 1560px;
+      margin: 0 auto;
+      padding: 20px 24px 48px;
+    }
+
+    .KpiStrip {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 1120px) {
+      .KpiStrip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 680px) {
+      .KpiStrip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .KpiCard {
+      background: var(--bg-card);
+      border: 1px solid var(--border-main);
+      border-radius: 12px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .KpiLabel {
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--text-muted);
+    }
+    .KpiValue {
+      font-size: 26px;
+      font-weight: 500;
+      line-height: 1.1;
+      color: var(--text-main);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+    .KpiValue.val-safe { color: var(--safe); }
+    .KpiValue.val-danger { color: var(--danger); }
+    .KpiValue.val-amber { color: var(--amber); }
+    .KpiValue.val-info { color: var(--info); }
+    .KpiSub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    /* ================= 2-COLUMN WORKBENCH SHELL ================= */
+    .AppShell {
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      .AppShell { grid-template-columns: 1fr; }
+    }
+
+    .AppSidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      position: sticky;
+      top: 76px;
+    }
+    @media (max-width: 1080px) {
+      .AppSidebar { position: static; }
+    }
+
+    .SideCard {
+      background: var(--bg-card);
+      border: 1px solid var(--border-main);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .SideCardTitle {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-main);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .SideLabel {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+    .SideDivider {
+      height: 1px;
+      background: var(--border-main);
+      margin: 12px 0;
+    }
+    .SideQuickBtn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease);
+    }
+    .SideQuickBtn:hover {
+      background: var(--bg-raised);
+      color: var(--text-main);
+    }
+    .SideQuickBtn.danger { color: var(--danger); }
+    .SideQuickBtn.danger:hover { background: var(--danger-bg); }
+
+    .ToolsGrid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .ToolItem {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-main);
+      border-radius: 8px;
+      padding: 6px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5px;
+      font-size: 11px;
+      min-width: 0;
+    }
+    .ToolLeft {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+    .ToolLeft span:last-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ToolDot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      flex-shrink: 0;
+    }
+    .ToolDot.ready { background: var(--safe); }
+    .ToolDot.warn { background: var(--amber); }
+    .ToolDot.off { background: var(--danger); }
+    .ToolState {
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .ToolState.ready { color: var(--safe); }
+    .ToolState.warn { color: var(--amber); }
+
+    .AppMain {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* ================= SEGMENTED TAB BAR ================= */
+    .TabBarWrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .NavLinks {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-main);
+      border-radius: 10px;
+      flex-wrap: wrap;
+    }
     .NavLink {
       background: transparent;
-      color: var(--text-muted);
+      color: var(--text-secondary);
       border: 1px solid transparent;
-      padding: 6px 14px;
-      font-size: 13.5px;
+      padding: 6px 12px;
+      height: 30px;
+      font-size: 12.5px;
       font-weight: 500;
       cursor: pointer;
       border-radius: 6px;
-      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
     }
     .NavLink:hover {
       color: var(--text-main);
       background: var(--bg-subtle);
     }
     .NavLink.active {
-      color: #ffffff !important;
-      background: #2563eb !important;
-      border: 1px solid #1d4ed8 !important;
-      font-weight: 700 !important;
-    }
-
-    .NavRight {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .CleanSelect, .CleanInput {
-      background: var(--bg-input);
       color: var(--text-main);
-      border: 1px solid var(--border-dark);
-      padding: 7px 12px;
-      font-size: 13.5px;
-      border-radius: 6px;
-      outline: none;
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
-    }
-    .CleanSelect:focus, .CleanInput:focus {
-      border-color: var(--border-focus);
-      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+      background: var(--bg-raised);
+      border-color: var(--border-dark);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
 
-    .CleanBtn {
-      background: #ffffff;
-      color: var(--text-main);
-      border: 1px solid var(--border-dark);
-      padding: 7px 16px;
-      font-size: 13px;
-      font-weight: 600;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: all 0.15s ease;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-    }
-    .CleanBtn:hover {
-      background: var(--bg-subtle);
-      border-color: #94a3b8;
-    }
-    .CleanBtn.active {
-      background: var(--primary);
-      color: #ffffff;
-      border-color: var(--primary);
-    }
-    .CleanBtn.btn-primary {
-      background: var(--primary);
-      color: #ffffff;
-      border-color: var(--primary);
-    }
-    .CleanBtn.btn-primary:hover {
-      background: var(--primary-hover);
-    }
-    .CleanBtn:disabled {
-      opacity: 0.55;
-      cursor: wait;
-    }
-
-    .BtnMiniProof {
-      background: #ffffff;
-      color: var(--text-muted);
-      border: 1px solid var(--border-main);
-      padding: 2px 9px;
-      font-size: 11.5px;
-      font-weight: 500;
-      border-radius: 4px;
-      cursor: pointer;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      transition: all 0.15s ease;
-    }
-    .BtnMiniProof:hover {
-      border-color: var(--primary);
-      color: var(--primary);
-      background: var(--primary-subtle);
-    }
-
-    /* ================= MAIN WRAPPER & STATUS BAR ================= */
-    .MainWrap {
-      max-width: 1220px;
-      margin: 20px auto 48px;
-      padding: 0 20px;
-    }
-
+    /* ================= SLIM TELEMETRY STRIP ================= */
     .StatusStrip {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 10px 16px;
-      margin-bottom: 22px;
+      padding: 9px 14px;
       border: 1px solid var(--border-main);
-      background: #ffffff;
-      border-radius: 8px;
-      font-size: 13px;
-      color: var(--text-muted);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      background: var(--bg-card);
+      border-radius: 10px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
       flex-wrap: wrap;
       gap: 10px;
     }
@@ -521,63 +785,60 @@ HTML_PAGE = r"""<!DOCTYPE html>
     /* ================= CARD CONTAINER ================= */
     .CyberBox {
       position: relative;
-      background: #ffffff;
+      background: var(--bg-card);
       border: 1px solid var(--border-main);
-      border-radius: 8px;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
-      padding: 24px 22px 20px;
-      margin-bottom: 26px;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 0;
     }
 
     .BoxLegend {
-      position: absolute;
-      top: -12px;
-      left: 18px;
-      background: #ffffff;
-      padding: 0 10px;
+      position: static;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-main);
+      background: transparent;
       color: var(--text-main);
-      font-size: 13.5px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      border: 1px solid var(--border-main);
-      border-radius: 4px;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
     }
 
     .FieldLabel {
       display: block;
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 500;
       color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
       margin-bottom: 6px;
     }
 
-    /* ================= SECTION 1: 2-COLUMN NEWS & READER ================= */
+    /* ================= SECTION 1: NEWS & READER ================= */
     .ToolbarRow {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 12px;
-      margin-bottom: 14px;
+      gap: 10px;
+      margin-bottom: 12px;
       flex-wrap: wrap;
     }
 
     .SplitWorkspace {
       display: grid;
       grid-template-columns: 4.5fr 7.5fr;
-      gap: 16px;
+      gap: 12px;
     }
-    @media (max-width: 920px) {
+    @media (max-width: 960px) {
       .SplitWorkspace { grid-template-columns: 1fr; }
     }
 
     .FeedColumn {
-      background: var(--bg-subtle);
+      background: var(--bg-page);
       border: 1px solid var(--border-main);
-      border-radius: 6px;
-      height: 400px;
+      border-radius: 10px;
+      height: 440px;
       overflow-y: auto;
       padding: 8px;
       display: flex;
@@ -586,31 +847,36 @@ HTML_PAGE = r"""<!DOCTYPE html>
     }
 
     .FeedItem {
-      padding: 11px 13px;
+      padding: 11px 12px;
       border: 1px solid var(--border-main);
-      background: #ffffff;
-      border-radius: 6px;
+      background: var(--bg-card);
+      border-radius: 8px;
       cursor: pointer;
-      transition: all 0.15s ease;
+      transition: border-color 140ms var(--ease), background-color 140ms var(--ease);
     }
     .FeedItem:hover {
-      border-color: #94a3b8;
+      border-color: var(--border-dark);
+      background: var(--bg-subtle);
     }
     .FeedItem.selected {
-      border-color: var(--primary);
-      background: #ffffff;
-      box-shadow: inset 3px 0 0 var(--primary), 0 1px 3px rgba(37, 99, 235, 0.12);
+      border-color: var(--info-border);
+      background: var(--bg-raised);
+      box-shadow: inset 2px 0 0 var(--info);
     }
     .FeedMeta {
       display: flex;
       justify-content: space-between;
+      align-items: center;
+      gap: 6px;
       font-size: 11.5px;
       color: var(--text-muted);
       margin-bottom: 4px;
     }
     .FeedSource {
-      color: var(--primary);
-      font-weight: 600;
+      color: var(--text-secondary);
+      font-weight: 500;
+      font-family: var(--font-mono);
+      font-size: 11px;
     }
     .FeedTitle {
       font-size: 13px;
@@ -622,82 +888,73 @@ HTML_PAGE = r"""<!DOCTYPE html>
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-top: 7px;
+      margin-top: 8px;
       font-size: 11px;
       color: var(--text-muted);
-      border-top: 1px dashed var(--border-main);
-      padding-top: 5px;
+      border-top: 1px solid var(--border-main);
+      padding-top: 6px;
     }
+
     .BadgePending {
-      background: #fef3c7;
-      color: #b45309;
-      border: 1px solid #fde68a;
-      padding: 1px 6px;
+      background: var(--amber-bg);
+      color: var(--amber);
+      border: 1px solid var(--amber-border);
+      padding: 1px 7px;
       border-radius: 4px;
       font-size: 10.5px;
-      font-weight: 600;
-      letter-spacing: 0.02em;
+      font-weight: 500;
     }
     .BadgeProcessing {
-      background: #dbeafe;
-      color: #1d4ed8;
-      border: 1px solid #93c5fd;
-      padding: 1px 6px;
+      background: var(--info-bg);
+      color: var(--info);
+      border: 1px solid var(--info-border);
+      padding: 1px 7px;
       border-radius: 4px;
       font-size: 10.5px;
-      font-weight: 600;
-      letter-spacing: 0.02em;
+      font-weight: 500;
     }
     .BadgeCompleted {
-      background: #dcfce7;
-      color: #15803d;
-      border: 1px solid #86efac;
-      padding: 1px 6px;
+      background: var(--safe-bg);
+      color: var(--safe);
+      border: 1px solid var(--safe-border);
+      padding: 1px 7px;
       border-radius: 4px;
       font-size: 10.5px;
-      font-weight: 600;
-      letter-spacing: 0.02em;
+      font-weight: 500;
     }
+
     .LiveTickerBar {
-      background: #ffffff;
+      background: var(--bg-subtle);
       border: 1px solid var(--border-main);
-      border-left: 3px solid var(--primary);
-      border-radius: 6px;
-      padding: 8px 14px;
+      border-radius: 8px;
+      padding: 8px 12px;
       margin-bottom: 12px;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
     .LivePulseDot {
-      width: 7px;
-      height: 7px;
+      width: 6px;
+      height: 6px;
       border-radius: 50%;
-      background: #16a34a;
+      background: var(--safe);
       display: inline-block;
       flex-shrink: 0;
     }
-    .NavToolsMenu, .MaintenanceMenu {
-      position: relative;
-      display: inline-block;
-    }
-    .NavToolsMenu > summary, .MaintenanceMenu > summary {
-      list-style: none;
-      cursor: pointer;
-    }
+
+    .NavToolsMenu, .MaintenanceMenu { position: relative; display: inline-block; }
+    .NavToolsMenu > summary, .MaintenanceMenu > summary { list-style: none; cursor: pointer; }
     .NavToolsMenu > summary::-webkit-details-marker,
-    .MaintenanceMenu > summary::-webkit-details-marker {
-      display: none;
-    }
+    .MaintenanceMenu > summary::-webkit-details-marker { display: none; }
     .NavMenuPopover {
       position: absolute;
       top: calc(100% + 6px);
       right: 0;
-      min-width: 230px;
-      background: #ffffff;
+      min-width: 224px;
+      background: var(--bg-raised);
       border: 1px solid var(--border-dark);
-      border-radius: 6px;
-      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+      border-radius: 10px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
       padding: 6px;
       z-index: 60;
       display: flex;
@@ -712,273 +969,185 @@ HTML_PAGE = r"""<!DOCTYPE html>
       text-align: left;
       background: transparent;
       border: none;
-      border-radius: 4px;
+      border-radius: 6px;
       padding: 7px 10px;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 500;
-      color: var(--text-main);
+      color: var(--text-secondary);
       cursor: pointer;
       text-decoration: none;
     }
-    .NavMenuItem:hover {
-      background: var(--bg-subtle);
-    }
-    .NavMenuItem.danger {
-      color: #b91c1c;
-    }
-    .NavMenuItem.danger:hover {
-      background: #fef2f2;
-    }
+    .NavMenuItem:hover { background: rgba(255, 255, 255, 0.06); color: var(--text-main); }
+    .NavMenuItem.danger { color: var(--danger); }
+    .NavMenuItem.danger:hover { background: var(--danger-bg); }
 
-    /* ======================================================================== */
-    /* AGENT LIVE STATUS LED INDICATOR STYLES                                  */
-    /* ======================================================================== */
+    /* ================= STATUS DOT (NO GLOW / NO PULSE) ================= */
     .AgentLedPill {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      padding: 4px 11px;
-      border-radius: 20px;
-      font-size: 11.5px;
-      font-weight: 700;
-      border: 1px solid #cbd5e1;
-      background: #f8fafc;
-      transition: all 0.3s ease;
-      cursor: default;
-      user-select: none;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 500;
+      font-family: var(--font-mono);
+      border: 1px solid var(--border-main);
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
     }
-    .AgentLedPill.state-ready {
-      background: #f0fdf4;
-      border-color: #86efac;
-      color: #15803d;
-    }
-    .AgentLedPill.state-processing {
-      background: #f0f9ff;
-      border-color: #7dd3fc;
-      color: #0369a1;
-    }
-    .AgentLedPill.state-offline {
-      background: #fef2f2;
-      border-color: #fca5a5;
-      color: #b91c1c;
-    }
+    .AgentLedPill.state-ready { background: var(--safe-bg); border-color: var(--safe-border); color: var(--safe); }
+    .AgentLedPill.state-processing { background: var(--info-bg); border-color: var(--info-border); color: var(--info); }
+    .AgentLedPill.state-offline { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger); }
 
     .AgentLedDot {
-      width: 10px;
-      height: 10px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
       display: inline-block;
       flex-shrink: 0;
-      transition: all 0.3s ease;
     }
-    .AgentLedDot.state-ready {
-      background: #10b981;
-      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25), 0 0 8px #10b981;
-      animation: ledPulseGreen 2s infinite ease-in-out;
-    }
-    .AgentLedDot.state-processing {
-      background: #0284c7;
-      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.35), 0 0 12px #38bdf8;
-      animation: ledPulseBlue 0.8s infinite ease-in-out;
-    }
-    .AgentLedDot.state-offline {
-      background: #ef4444;
-      box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25);
-    }
+    .AgentLedDot.state-ready { background: var(--safe); }
+    .AgentLedDot.state-processing { background: var(--info); }
+    .AgentLedDot.state-offline { background: var(--danger); }
 
-    @keyframes ledPulseGreen {
-      0%, 100% {
-        transform: scale(1);
-        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.3), 0 0 6px #10b981;
-        opacity: 1;
-      }
-      50% {
-        transform: scale(1.3);
-        box-shadow: 0 0 0 5px rgba(16, 185, 129, 0.15), 0 0 14px #34d399;
-        opacity: 0.85;
-      }
-    }
-
-    @keyframes ledPulseBlue {
-      0%, 100% {
-        transform: scale(1);
-        box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.4), 0 0 8px #38bdf8;
-      }
-      50% {
-        transform: scale(1.35);
-        box-shadow: 0 0 0 6px rgba(2, 132, 199, 0.2), 0 0 18px #0284c7;
-      }
-    }
-
+    /* ================= READER & HIGHLIGHTS ================= */
     .ReaderColumn {
-      background: #ffffff;
+      background: var(--bg-page);
       border: 1px solid var(--border-main);
-      border-radius: 6px;
-      height: 400px;
+      border-radius: 10px;
+      height: 440px;
       display: flex;
       flex-direction: column;
+      overflow: hidden;
     }
     .ReaderHeader {
       padding: 9px 14px;
       border-bottom: 1px solid var(--border-main);
       background: var(--bg-subtle);
-      border-top-left-radius: 6px;
-      border-top-right-radius: 6px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       font-size: 12px;
-      font-weight: 600;
-      color: var(--text-muted);
+      font-weight: 500;
+      color: var(--text-secondary);
       flex-wrap: wrap;
       gap: 8px;
     }
     .ReaderBody {
       padding: 14px 16px;
       overflow-y: auto;
-      font-size: 13.5px;
+      font-size: 13px;
       line-height: 1.7;
       color: var(--text-main);
       flex: 1;
+    }
+    .ReaderBody img {
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid var(--border-main);
+      margin: 8px 0;
     }
 
     .HlSentence {
       margin: 6px 0;
       padding: 8px 12px;
-      background: var(--bg-subtle);
-      border-left: 3px solid var(--primary);
-      border-radius: 0 4px 4px 0;
+      background: var(--bg-card);
+      border-left: 2px solid var(--info);
+      border-radius: 0 6px 6px 0;
     }
-
     .HlIp1, .HlIp2, .HlCve, .HlHash {
-      padding: 1px 7px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 12px;
-      font-weight: 600;
+      padding: 1px 6px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 500;
       display: inline-block;
       margin: 1px 2px;
       border-radius: 4px;
     }
-    .HlIp1 {
-      background: var(--danger-bg);
-      color: var(--danger);
-      border: 1px solid var(--danger-border);
-    }
-    .HlIp2 {
-      background: var(--safe-bg);
-      color: var(--safe);
-      border: 1px solid var(--safe-border);
-    }
-    .HlCve {
-      background: var(--amber-bg);
-      color: var(--amber);
-      border: 1px solid var(--amber-border);
-    }
-    .HlHash {
-      background: #f5f3ff;
-      color: #7c3aed;
-      border: 1px solid #ddd6fe;
-    }
+    .HlIp1 { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-border); }
+    .HlIp2 { background: var(--safe-bg); color: var(--safe); border: 1px solid var(--safe-border); }
+    .HlCve { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-border); }
+    .HlHash { background: var(--info-bg); color: var(--info); border: 1px solid var(--info-border); }
 
     .BtnIocJump {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 500;
       padding: 2px 7px;
-      border: 1px solid #bfdbfe;
-      background: #eff6ff;
-      color: #0284c7;
+      border: 1px solid var(--info-border);
+      background: var(--info-bg);
+      color: var(--info);
       border-radius: 4px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 3px;
-      transition: all 0.15s ease;
+      gap: 4px;
       white-space: nowrap;
       margin-top: 3px;
     }
-    .BtnIocJump:hover {
-      background: #0284c7;
-      color: #ffffff;
-      border-color: #0284c7;
-    }
+    .BtnIocJump:hover { background: var(--info); color: #0b0d10; }
+    .flash-focus { outline: 2px solid var(--amber) !important; border-radius: 4px; }
 
-    @keyframes flashPulse {
-      0% { box-shadow: 0 0 0 0 rgba(2, 132, 199, 0.7); background: #fef08a !important; color: #854d0e !important; }
-      50% { box-shadow: 0 0 0 8px rgba(2, 132, 199, 0); background: #fde047 !important; color: #713f12 !important; }
-      100% { box-shadow: 0 0 0 0 rgba(2, 132, 199, 0); background: #fef9c3 !important; }
-    }
-    .flash-focus {
-      animation: flashPulse 2s ease-in-out;
-      outline: 2px solid #0284c7 !important;
-      border-radius: 4px;
-    }
-
-    /* ================= SECTION 2: AI BRIEF & SCORE TABLE ================= */
+    /* ================= AI BRIEF & TABLES ================= */
     .AiBriefGrid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 14px;
-      margin-bottom: 16px;
+      gap: 12px;
+      margin-bottom: 14px;
     }
-    @media (max-width: 860px) {
-      .AiBriefGrid { grid-template-columns: 1fr; }
-    }
+    @media (max-width: 860px) { .AiBriefGrid { grid-template-columns: 1fr; } }
 
     .AiBriefBox {
-      background: var(--bg-subtle);
+      background: var(--bg-page);
       border: 1px solid var(--border-main);
-      border-radius: 6px;
+      border-radius: 8px;
       padding: 12px 14px;
-      font-size: 13px;
-      color: var(--text-main);
-      max-height: 130px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      max-height: 140px;
       overflow-y: auto;
       white-space: pre-wrap;
       line-height: 1.55;
+      font-family: var(--font-mono);
     }
 
     .TableWrap {
-      max-height: 380px;
-      overflow-y: auto;
+      max-height: 400px;
+      overflow: auto;
       border: 1px solid var(--border-main);
-      border-radius: 6px;
-      background: #ffffff;
+      border-radius: 10px;
+      background: var(--bg-page);
     }
 
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-    }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
     th {
       position: sticky;
       top: 0;
-      background: #f8fafc;
+      background: var(--bg-subtle);
       color: var(--text-muted);
       font-size: 11.5px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      padding: 10px 12px;
+      font-weight: 500;
+      padding: 9px 12px;
       text-align: left;
       border-bottom: 1px solid var(--border-main);
       z-index: 5;
+      white-space: nowrap;
     }
     td {
       padding: 9px 12px;
       border-bottom: 1px solid var(--border-main);
       vertical-align: middle;
-      color: var(--text-main);
+      color: var(--text-secondary);
     }
-    tr:hover td {
-      background: #f8fafc;
-    }
+    tr:hover td { background: rgba(255, 255, 255, 0.025); }
+    table.ScoreTable { font-size: 11.5px; }
+    table.ScoreTable th { padding: 8px 8px; font-size: 10.5px; white-space: normal; line-height: 1.25; }
+    table.ScoreTable td { padding: 7px 8px; }
 
     .StatusBlock {
       display: inline-block;
       padding: 2px 8px;
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 500;
       border: 1px solid var(--danger-border);
       color: var(--danger);
       background: var(--danger-bg);
@@ -988,304 +1157,297 @@ HTML_PAGE = r"""<!DOCTYPE html>
       display: inline-block;
       padding: 2px 8px;
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 500;
       border: 1px solid var(--safe-border);
       color: var(--safe);
       background: var(--safe-bg);
       border-radius: 4px;
     }
 
-    /* ================= SECTION 3: DEFENSE TABS ================= */
-    .DecoTabs {
-      display: flex;
-      gap: 6px;
-      margin-bottom: 14px;
-      flex-wrap: wrap;
-    }
+    /* ================= TABS & CODE BLOCKS ================= */
+    .DecoTabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
     .TabPanel { display: none; }
     .TabPanel.active { display: block; }
 
     pre {
-      background: #f8fafc;
-      color: var(--text-main);
+      background: var(--bg-page);
+      color: #d6dde7;
       border: 1px solid var(--border-main);
-      border-radius: 6px;
+      border-radius: 8px;
       padding: 14px 16px;
-      font-size: 12.5px;
+      font-size: 12px;
       line-height: 1.6;
-      max-height: 340px;
+      max-height: 360px;
       overflow: auto;
       white-space: pre-wrap;
     }
 
-    /* ================= HISTORY & KNOWLEDGE BASE ================= */
+    /* ================= HISTORY STATS & CHIPS ================= */
     .HistoryStatsGrid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 12px;
-      margin-bottom: 16px;
+      gap: 10px;
+      margin-bottom: 14px;
     }
-    @media (max-width: 960px) {
-      .HistoryStatsGrid { grid-template-columns: repeat(2, 1fr); }
-    }
+    @media (max-width: 960px) { .HistoryStatsGrid { grid-template-columns: repeat(2, 1fr); } }
     .HistoryStatCard {
       background: var(--bg-subtle);
       border: 1px solid var(--border-main);
-      border-radius: 6px;
+      border-radius: 8px;
       padding: 12px 14px;
     }
-    .HistoryStatLabel {
-      font-size: 11px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--text-muted);
-      margin-bottom: 4px;
-    }
-    .HistoryStatValue {
-      font-size: 17px;
-      font-weight: 700;
-      color: var(--text-main);
-    }
-    .HistoryStatSub {
-      font-size: 11.5px;
-      color: var(--text-muted);
-      margin-top: 2px;
-    }
+    .HistoryStatLabel { font-size: 11.5px; font-weight: 500; color: var(--text-muted); margin-bottom: 4px; }
+    .HistoryStatValue { font-size: 16px; font-weight: 500; color: var(--text-main); font-variant-numeric: tabular-nums; }
+    .HistoryStatSub { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+
     .BadgeOld {
-      display: inline-block;
-      padding: 2px 7px;
-      font-size: 11px;
-      font-weight: 600;
-      border: 1px solid var(--amber-border);
-      color: var(--amber);
-      background: var(--amber-bg);
-      border-radius: 4px;
-      cursor: pointer;
+      display: inline-block; padding: 2px 7px; font-size: 11px; font-weight: 500;
+      border: 1px solid var(--amber-border); color: var(--amber); background: var(--amber-bg);
+      border-radius: 4px; cursor: pointer;
     }
     .BadgeNew {
-      display: inline-block;
-      padding: 2px 7px;
-      font-size: 11px;
-      font-weight: 600;
-      border: 1px solid var(--safe-border);
-      color: var(--safe);
-      background: var(--safe-bg);
-      border-radius: 4px;
-      cursor: pointer;
+      display: inline-block; padding: 2px 7px; font-size: 11px; font-weight: 500;
+      border: 1px solid var(--safe-border); color: var(--safe); background: var(--safe-bg);
+      border-radius: 4px; cursor: pointer;
     }
     .IocChip {
-      display: inline-block;
-      padding: 1px 6px;
-      margin: 2px 3px 2px 0;
-      font-size: 11px;
-      font-family: 'JetBrains Mono', monospace;
-      border-radius: 3px;
-      border: 1px solid var(--border-dark);
-      background: #ffffff;
-      color: var(--text-main);
+      display: inline-block; padding: 1px 6px; margin: 2px 3px 2px 0;
+      font-size: 11px; font-family: var(--font-mono); border-radius: 4px;
+      border: 1px solid var(--border-dark); background: var(--bg-raised); color: var(--text-main);
     }
     .IocChip.ip { border-color: var(--danger-border); color: var(--danger); background: var(--danger-bg); }
-    .IocChip.ip-internal { border-color: #cbd5e1; color: #475569; background: #f8fafc; }
-    .IocChip.ip-safe { border-color: #a7f3d0; color: #065f46; background: #ecfdf5; }
+    .IocChip.ip-internal { border-color: var(--border-dark); color: var(--text-secondary); background: var(--bg-subtle); }
+    .IocChip.ip-safe { border-color: var(--safe-border); color: var(--safe); background: var(--safe-bg); }
     .IocChip.cve { border-color: var(--amber-border); color: var(--amber); background: var(--amber-bg); }
-    .IocChip.dom { border-color: #bfdbfe; color: var(--primary); background: var(--primary-subtle); }
-    .IocChip.hash { border-color: #d8b4fe; color: #7e22ce; background: #faf5ff; }
+    .IocChip.dom { border-color: var(--info-border); color: var(--info); background: var(--info-bg); }
+    .IocChip.hash { border-color: var(--info-border); color: #9ecbff; background: var(--info-bg); }
 
     .UnifiedScopeBanner {
-      padding: 12px 16px;
-      margin-bottom: 16px;
-      border-radius: 6px;
-      border: 1px solid #bfdbfe;
-      background: #eff6ff;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border-main);
+      background: var(--bg-subtle);
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 12px;
-      box-shadow: 0 1px 3px rgba(37, 99, 235, 0.08);
-    }
-    .UnifiedScopeBanner.master {
-      border-color: #cbd5e1;
-      background: #f8fafc;
+      gap: 10px;
     }
     .ScopeTag {
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      padding: 3px 8px;
-      border-radius: 4px;
-      font-family: var(--font-mono);
-      display: inline-block;
+      font-size: 10.5px; font-weight: 500; padding: 2px 8px; border-radius: 4px;
+      font-family: var(--font-mono); display: inline-block;
+      border: 1px solid var(--border-dark); color: var(--text-secondary); background: var(--bg-raised);
     }
-    .ScopeTag.single {
-      background: #2563eb;
-      color: #ffffff;
-    }
-    .ScopeTag.master {
-      background: #475569;
-      color: #ffffff;
-    }
-    .IocTypeFilterBar {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 12px;
-    }
+    .ScopeTag.single { border-color: var(--info-border); color: var(--info); background: var(--info-bg); }
+
+    .IocTypeFilterBar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
     .IocTypeFilterBtn {
-      background: #ffffff;
-      color: var(--text-main);
-      border: 1px solid var(--border-dark);
-      padding: 5px 12px;
-      font-size: 12.5px;
-      font-weight: 600;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: all 0.15s ease;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
+      background: var(--bg-subtle); color: var(--text-secondary);
+      border: 1px solid var(--border-main); padding: 5px 11px;
+      font-size: 12px; font-weight: 500; border-radius: 6px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 4px;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
     }
-    .IocTypeFilterBtn:hover {
-      background: var(--bg-subtle);
-      border-color: #94a3b8;
-    }
-    .IocTypeFilterBtn.active {
-      background: var(--primary);
-      color: #ffffff;
-      border-color: var(--primary);
-    }
-  
-    /* ========================================================= */
-    /* UNIFIED DASHBOARD: THANH DIEU HUONG VA HE THONG LUON SAN SANG */
-    /* ========================================================= */
-    .TopNav {
-      display: flex !important;
-      justify-content: space-between !important;
-      align-items: center !important;
-    }
-    .NavLinks, .NavRight {
-      display: flex !important;
-    }
-    .StatusStrip {
-      display: flex !important;
-    }
-</style>
+    .IocTypeFilterBtn:hover { background: var(--bg-raised); color: var(--text-main); border-color: var(--border-dark); }
+    .IocTypeFilterBtn.active { background: var(--cta-bg); color: var(--cta-text); border-color: var(--cta-bg); }
 
-<!-- Clean Unified UI Mode -->
-
-
-<style>
-@keyframes spinSlow { to { transform: rotate(360deg); } }
-.progress-pulse {}
-</style>
-
+    @keyframes spinSlow { to { transform: rotate(360deg); } }
+    .progress-pulse {}
+  </style>
 </head>
 <body class="app-ready">
 
-  <!-- TOP NAVBAR -->
-  <nav class="TopNav">
-    <div class="NavBrand">
-      <span>CTI Defense</span>
-    </div>
-
-    <div class="NavLinks">
-      <button class="NavLink active" data-view="sec-wizard" onclick="switchView('sec-wizard', this)">Thiết lập</button>
-      <button class="NavLink" data-view="all" onclick="switchView('all', this)">Tổng quan</button>
-      <button class="NavLink" data-view="sec-feed" onclick="switchView('sec-feed', this)">1. Nguồn báo</button>
-      <button class="NavLink" data-view="sec-history" onclick="switchView('sec-history', this)">2. Kho bài học (<span id="navHistoryCount">0</span>)</button>
-      <button class="NavLink" data-view="sec-score" onclick="switchView('sec-score', this)">3. Điểm IOC</button>
-      <button class="NavLink" data-view="sec-defense" onclick="switchView('sec-defense', this)">4. Kỹ năng tác tử</button>
-
-      <details class="NavToolsMenu" id="navToolsMenu">
-        <summary class="NavLink">Công cụ &#9662;</summary>
-        <div class="NavMenuPopover">
-          <button type="button" class="NavMenuItem" onclick="closeNavToolsMenu(); switchView('sec-chat')">Chat AI Agent</button>
-          <button type="button" class="NavMenuItem" onclick="closeNavToolsMenu(); switchView('sec-add')">Thêm bài báo mới</button>
-          <button type="button" class="NavMenuItem" onclick="closeNavToolsMenu(); switchView('sec-accuracy-verifier')">Thẩm định độ chính xác AI</button>
-          <a href="http://127.0.0.1:8780" target="_blank" class="NavMenuItem" onclick="closeNavToolsMenu()">So sánh 50 bài (8780) &nearr;</a>
-          <div style="height:1px; background:var(--border-main); margin:4px 0;"></div>
-          <button type="button" class="NavMenuItem danger" onclick="closeNavToolsMenu(); resetProjectDefense()">Quét lại dự án từ đầu</button>
-          <button type="button" class="NavMenuItem danger" onclick="closeNavToolsMenu(); clearDatabaseForFreshCrawl(this)">Dọn sạch CSDL (Zero-DB)</button>
+  <!-- TOP HEADER -->
+  <header class="TopNav">
+    <div class="NavBrandWrap">
+      <span class="BrandMark" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <path d="m9 12 2 2 4-4"/>
+        </svg>
+      </span>
+      <div>
+        <div class="NavBrand">
+          <span>CTI Defense</span>
+          <span class="NavBrandMeta">DACN · Nhóm 15</span>
         </div>
-      </details>
+        <div class="NavBrandSub">Thu thập tình báo CTI, tổng hợp SKILL.md sống và đối soát Fail-Closed cục bộ</div>
+      </div>
     </div>
 
-    <div class="NavRight" style="display:flex; align-items:center; gap:8px;">
-      <select id="aiModelSelect" class="CleanSelect" onchange="onAiModelChange()">
-        <option value="auto" selected>Đang dò tìm Model cục bộ...</option>
+    <div class="NavRight">
+      <span class="HostChip">
+        <span class="AgentLedDot state-ready" id="navAgentLedDot"></span>
+        <span id="kpiHostLabel">LocalHost</span>
+        <span>·</span>
+        <span>Local Guard</span>
+      </span>
+      <select id="aiModelSelect" class="CleanSelect" style="height:32px; padding:0 10px; font-size:12px;" onchange="onAiModelChange()">
+        <option value="auto" selected>Đang dò model cục bộ...</option>
       </select>
       <button class="CleanBtn btn-primary" id="btnRunAll" onclick="runPipeline()">
         Chạy phân tích
       </button>
-      <button class="CleanBtn" id="btnShutdownSystem" style="border-color:#fca5a5; color:#b91c1c; background:#ffffff;" onclick="shutdownSystem()" title="Tắt toàn bộ hệ thống (Dashboard 8765, WAF 8766, Benchmark 8780, Ollama GPU) và giải phóng RAM/VRAM">
-        Tắt
+      <button class="CleanBtn" onclick="refreshKpiSummary(); loadArticles('ALL', false);">
+        Làm mới
+      </button>
+      <button class="CleanBtn btn-danger-quiet" id="btnShutdownSystem" onclick="shutdownSystem()" title="Tắt toàn bộ hệ thống (8765, 8766, 8780, Ollama GPU) và giải phóng RAM/VRAM">
+        Tắt All
       </button>
     </div>
-  </nav>
+  </header>
 
   <div class="MainWrap">
 
-    <!-- KHUNG ĐIỀU HƯỚNG VÀ TRẠNG THÁI DỰ ÁN MỤC TIÊU -->
-    <div id="projectContextContainer" style="margin-bottom:14px;"></div>
+    <!-- 5-COLUMN KPI SUMMARY STRIP -->
+    <section class="KpiStrip" aria-label="Tổng quan chỉ số CTI">
+      <div class="KpiCard">
+        <div class="KpiLabel">Tổng bài báo CTI</div>
+        <div class="KpiValue" id="kpiTotalArticles">--</div>
+        <div class="KpiSub" id="kpiCompletedSub">Đã học: --</div>
+      </div>
+      <div class="KpiCard">
+        <div class="KpiLabel">Luật AI tự sinh</div>
+        <div class="KpiValue val-safe" id="kpiAiRules">--</div>
+        <div class="KpiSub">Bảng learned_skill_rules</div>
+      </div>
+      <div class="KpiCard">
+        <div class="KpiLabel">IOC đã xác thực</div>
+        <div class="KpiValue val-danger" id="kpiMaliciousIocs">--</div>
+        <div class="KpiSub" id="kpiTotalIocsSub">Tổng kho: --</div>
+      </div>
+      <div class="KpiCard">
+        <div class="KpiLabel">Hàng đợi chờ xử lý</div>
+        <div class="KpiValue val-amber" id="kpiPendingArticles">--</div>
+        <div class="KpiSub" id="kpiQueueStateSub">Theo dõi nền</div>
+      </div>
+      <div class="KpiCard">
+        <div class="KpiLabel">Điểm tin cậy xAI</div>
+        <div class="KpiValue val-safe" id="kpiTrustScore">--</div>
+        <div class="KpiSub">Fail-Closed · 0% DNS FP</div>
+      </div>
+    </section>
 
-    <!-- THANH TRẠNG THÁI -->
-    <div class="StatusStrip">
-      <div style="display:flex; align-items:center; gap:8px;">
-        <span class="AgentLedDot state-ready" id="stripAgentLedDot" title="Đèn trạng thái Tác tử AI"></span>
-        <b style="color:var(--primary);" id="localModelBadge">TỰ ĐỘNG NHẬN DIỆN PHẦN CỨNG...</b>
-        <span style="margin:0 8px;">&bull;</span>
-        <span id="statusText">Sẵn sàng phân tích.</span>
-        <span id="liveTelemetryLine" style="display:none;"></span>
-      </div>
-      <div id="autoScanStripControls" style="display:none; align-items:center; gap:12px;">
-        <label style="font-size:12.5px; cursor:pointer; display:flex; align-items:center; gap:6px;">
-          <input type="checkbox" id="autoQueueToggle" onchange="toggleAutoQueueWorker()" />
-          Tự động xử lý tuần tự (<span id="queueWorkerStatus" style="color:var(--text-muted); font-weight:600;">Tắt</span>)
-        </label>
-        <span style="color:var(--border-main);">&bull;</span>
-        <label style="font-size:12.5px; cursor:pointer; display:flex; align-items:center; gap:6px;">
-          <input type="checkbox" id="autoScanToggle" checked onchange="onAutoScanToggleChange(this.checked)" />
-          Tự động quét ngầm:
-        </label>
-        <select class="CleanSelect" id="scanDelayInput" onchange="onScanDelayChange(this.value)" style="padding:2px 8px; font-size:12px; height:26px; border-color:var(--border-main);">
-          <option value="120">Mỗi 2 phút (Demo)</option>
-          <option value="300">Mỗi 5 phút</option>
-          <option value="900">Mỗi 15 phút</option>
-          <option value="3600">Mỗi 1 giờ</option>
-          <option value="21600" selected>Mỗi 6 giờ (Chuẩn Web App)</option>
-          <option value="43200">Mỗi 12 giờ</option>
-          <option value="86400">Mỗi 24 giờ</option>
-          <option value="259200">Mỗi 3 ngày (Endpoint)</option>
-          <option value="604800">Mỗi 7 ngày (Hardware/IoT)</option>
-        </select>
-        <span class="mono" style="font-size:12px; color:var(--primary); font-weight:600;" id="countdownText">21600s</span>
-        <span class="mono" style="color:var(--primary); font-weight:600;" id="progressPercentText">100%</span>
-        <span style="color:var(--border-main);">&bull;</span>
-        <button type="button" id="btnCatchUpGap" class="CleanBtn" style="padding:2px 10px; font-size:12px; height:26px; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; border-radius:4px; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:5px;" onclick="triggerCatchUpCrawl()" title="Rà soát và cào bù toàn bộ bài báo mới được công bố trong khoảng thời gian tắt máy">
-          <span id="gapIndicatorDot" style="width:7px; height:7px; border-radius:50%; background:#d97706; display:inline-block;"></span>
-          <span id="gapCatchUpBtnText">Cào Bù Tình Báo (Khoảng Trống Tắt Máy)</span>
-        </button>
-      </div>
-      <div id="autoScanPendingMsg" style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:#64748b; font-style:italic;">
-        <span>Chờ kích hoạt bảo vệ dự án...</span>
-      </div>
-      <!-- Giữ ID ẩn cho tương thích JS -->
-      <div style="display:none;">
-        <span id="st1"></span><span id="st1Meta"></span>
-        <span id="st2"></span><span id="st2Meta"></span>
-        <span id="st3"></span><span id="st3Meta"></span>
-        <span id="st4"></span><span id="st4Meta"></span>
-      </div>
-    </div>
+    <!-- 2-COLUMN WORKBENCH SHELL -->
+    <div class="AppShell">
+
+      <!-- LEFT SIDEBAR -->
+      <aside class="AppSidebar">
+        <div class="SideCard">
+          <div class="SideCardTitle">
+            <span>Dự án &amp; điều khiển</span>
+          </div>
+          <div id="projectContextContainer"></div>
+
+          <div id="autoScanStripControls" style="display:none; flex-direction:column; gap:10px; margin-top:4px;">
+            <label style="font-size:12px; color:var(--text-secondary); cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <span>Tự động xử lý tuần tự</span>
+              <span style="display:inline-flex; align-items:center; gap:6px;">
+                <span id="queueWorkerStatus" class="mono" style="font-size:11px; color:var(--text-muted);">Tắt</span>
+                <input type="checkbox" id="autoQueueToggle" onchange="toggleAutoQueueWorker()" />
+              </span>
+            </label>
+            <label style="font-size:12px; color:var(--text-secondary); cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <span>Tự động quét ngầm</span>
+              <input type="checkbox" id="autoScanToggle" checked onchange="onAutoScanToggleChange(this.checked)" />
+            </label>
+            <div>
+              <label class="SideLabel" for="scanDelayInput">Chu kỳ quét</label>
+              <select class="CleanSelect" id="scanDelayInput" onchange="onScanDelayChange(this.value)" style="width:100%; height:32px; font-size:12px;">
+                <option value="120">Mỗi 2 phút (Demo)</option>
+                <option value="300">Mỗi 5 phút</option>
+                <option value="900">Mỗi 15 phút</option>
+                <option value="3600">Mỗi 1 giờ</option>
+                <option value="21600" selected>Mỗi 6 giờ (Web App)</option>
+                <option value="43200">Mỗi 12 giờ</option>
+                <option value="86400">Mỗi 24 giờ</option>
+                <option value="259200">Mỗi 3 ngày (Endpoint)</option>
+                <option value="604800">Mỗi 7 ngày (Hardware)</option>
+              </select>
+            </div>
+            <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--text-muted); font-family:var(--font-mono);">
+              <span>Đếm ngược: <b id="countdownText" style="color:var(--text-main);">21600s</b></span>
+              <span>Tiến độ: <b id="progressPercentText" style="color:var(--safe);">100%</b></span>
+            </div>
+            <button type="button" id="btnCatchUpGap" class="CleanBtn" style="width:100%; border-color:var(--amber-border); color:var(--amber); background:var(--amber-bg);" onclick="triggerCatchUpCrawl()" title="Rà soát và cào bù bài báo phát sinh trong thời gian tắt máy">
+              <span id="gapIndicatorDot" class="ToolDot warn"></span>
+              <span id="gapCatchUpBtnText">Cào bù tình báo</span>
+            </button>
+          </div>
+          <div id="autoScanPendingMsg" style="font-size:12px; color:var(--text-muted);">
+            Chờ kích hoạt bảo vệ dự án
+          </div>
+
+          <div class="SideDivider"></div>
+          <div class="SideLabel">Truy cập nhanh</div>
+          <button type="button" class="SideQuickBtn" onclick="switchView('sec-chat')"><span>Chat AI Agent</span><span class="mono" style="font-size:10.5px; color:var(--text-muted);">Local</span></button>
+          <button type="button" class="SideQuickBtn" onclick="switchView('sec-add')"><span>Thêm bài báo mới</span><span class="mono" style="font-size:10.5px; color:var(--text-muted);">URL</span></button>
+          <button type="button" class="SideQuickBtn" onclick="switchView('sec-accuracy-verifier')"><span>Thẩm định độ chính xác</span><span class="mono" style="font-size:10.5px; color:var(--text-muted);">GT</span></button>
+          <a href="http://127.0.0.1:8780" target="_blank" class="SideQuickBtn"><span>So sánh 50 bài</span><span class="mono" style="font-size:10.5px; color:var(--text-muted);">:8780</span></a>
+          <div class="SideDivider"></div>
+          <button type="button" class="SideQuickBtn danger" onclick="resetProjectDefense()"><span>Quét lại dự án từ đầu</span></button>
+          <button type="button" class="SideQuickBtn danger" onclick="clearDatabaseForFreshCrawl(this)"><span>Dọn sạch CSDL (Zero-DB)</span></button>
+        </div>
+
+        <div class="SideCard">
+          <div class="SideCardTitle"><span>Công cụ hệ thống</span></div>
+          <div class="ToolsGrid" id="systemToolsGrid">
+            <div class="ToolItem"><span class="ToolLeft"><span class="ToolDot" id="dotToolOllama"></span><span>ollama</span></span><span class="ToolState" id="stToolOllama">Check</span></div>
+            <div class="ToolItem"><span class="ToolLeft"><span class="ToolDot" id="dotToolWaf"></span><span>waf</span></span><span class="ToolState" id="stToolWaf">:8766</span></div>
+            <div class="ToolItem"><span class="ToolLeft"><span class="ToolDot ready" id="dotToolSqlite"></span><span>sqlite</span></span><span class="ToolState ready" id="stToolSqlite">Ready</span></div>
+            <div class="ToolItem"><span class="ToolLeft"><span class="ToolDot ready" id="dotToolFail"></span><span>guard</span></span><span class="ToolState ready" id="stToolFail">Active</span></div>
+            <div class="ToolItem"><span class="ToolLeft"><span class="ToolDot" id="dotToolSkill"></span><span>sync</span></span><span class="ToolState" id="stToolSkill">Idle</span></div>
+            <div class="ToolItem"><span class="ToolLeft"><span class="ToolDot" id="dotToolBench"></span><span>bench</span></span><span class="ToolState" id="stToolBench">:8780</span></div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- FLUID MAIN WORKSPACE -->
+      <main class="AppMain">
+        <div class="TabBarWrap">
+          <nav class="NavLinks" aria-label="Điều hướng chính">
+            <button class="NavLink active" data-view="sec-wizard" onclick="switchView('sec-wizard', this)">Thiết lập</button>
+            <button class="NavLink" data-view="all" onclick="switchView('all', this)">Tổng quan</button>
+            <button class="NavLink" data-view="sec-feed" onclick="switchView('sec-feed', this)">1. Nguồn báo</button>
+            <button class="NavLink" data-view="sec-history" onclick="switchView('sec-history', this)">2. Kho bài học (<span id="navHistoryCount">0</span>)</button>
+            <button class="NavLink" data-view="sec-score" onclick="switchView('sec-score', this)">3. Điểm IOC</button>
+            <button class="NavLink" data-view="sec-defense" onclick="switchView('sec-defense', this)">4. Kỹ năng tác tử</button>
+            <details class="NavToolsMenu" id="navToolsMenu">
+              <summary class="NavLink">Công cụ &#9662;</summary>
+              <div class="NavMenuPopover">
+                <button type="button" class="NavMenuItem" onclick="closeNavToolsMenu(); switchView('sec-chat')">Chat AI Agent</button>
+                <button type="button" class="NavMenuItem" onclick="closeNavToolsMenu(); switchView('sec-add')">Thêm bài báo mới</button>
+                <button type="button" class="NavMenuItem" onclick="closeNavToolsMenu(); switchView('sec-accuracy-verifier')">Thẩm định độ chính xác AI</button>
+                <a href="http://127.0.0.1:8780" target="_blank" class="NavMenuItem" onclick="closeNavToolsMenu()">So sánh 50 bài (8780) &nearr;</a>
+                <div style="height:1px; background:var(--border-main); margin:4px 0;"></div>
+                <button type="button" class="NavMenuItem danger" onclick="closeNavToolsMenu(); resetProjectDefense()">Quét lại dự án từ đầu</button>
+                <button type="button" class="NavMenuItem danger" onclick="closeNavToolsMenu(); clearDatabaseForFreshCrawl(this)">Dọn sạch CSDL (Zero-DB)</button>
+              </div>
+            </details>
+          </nav>
+
+          <div class="StatusStrip" style="padding:6px 12px;">
+            <span class="AgentLedDot state-ready" id="stripAgentLedDot"></span>
+            <b style="color:var(--text-main); font-size:12px;" id="localModelBadge">Đang dò phần cứng</b>
+            <span style="color:var(--text-muted);">·</span>
+            <span id="statusText" style="font-size:12px; color:var(--text-secondary);">Sẵn sàng phân tích</span>
+            <span id="liveTelemetryLine" style="display:none;"></span>
+            <div style="display:none;">
+              <span id="st1"></span><span id="st1Meta"></span>
+              <span id="st2"></span><span id="st2Meta"></span>
+              <span id="st3"></span><span id="st3Meta"></span>
+              <span id="st4"></span><span id="st4Meta"></span>
+            </div>
+          </div>
+        </div>
 
     <!-- KHUNG CHAT TRỰC TIẾP VỚI LOCAL AI AGENT -->
     <section class="CyberBox" id="sec-chat" style="display:none; max-width:820px; margin:0 auto 26px;">
       <div id="chatBoxLegend" class="BoxLegend">TRỢ LÝ AI AGENT (ĐANG TẢI PHẦN CỨNG)</div>
 
       <div id="chatLogBox" style="background:var(--bg-subtle); border:1px solid var(--border-main); border-radius:6px; height:320px; overflow-y:auto; padding:14px 16px; margin-bottom:14px; display:flex; flex-direction:column; gap:12px; font-size:13.5px;">
-        <div style="padding:10px 14px; border-left:3px solid var(--primary); background:#ffffff; border-radius:0 6px 6px 0; border:1px solid var(--border-main); border-left:3px solid var(--primary);">
+        <div style="padding:10px 14px; border-left:2px solid var(--info); background:var(--bg-card); border-radius:0 6px 6px 0; border:1px solid var(--border-main); border-left:2px solid var(--info);">
           <b style="color:var(--primary);">OpenClaw-AI:</b><br/>
           Hệ thống AI Agent hỗ trợ tiếng Việt có dấu Unikey. Nhập chỉ số IOC (IP, Domain, CVE) vào khung bên dưới để tự động tra cứu dữ liệu từ 5 nguồn tình báo (OTX, Abuse.ch/VT, AbuseIPDB, Shodan, GreyNoise).
         </div>
@@ -1359,27 +1521,27 @@ HTML_PAGE = r"""<!DOCTYPE html>
     </section>
 
     <!-- KHUNG THẨM ĐỊNH ĐỘ CHÍNH XÁC AI THEO YÊU CẦU (GROUND TRUTH ON-DEMAND) -->
-    <section class="CyberBox" id="sec-accuracy-verifier" style="display:none; max-width:1160px; margin:0 auto 26px; border:2px solid #8b5cf6; background:#ffffff; box-shadow:0 10px 15px -3px rgba(0,0,0,0.07);">
-      <div class="BoxLegend" style="background:#7c3aed; color:#ffffff; font-weight:700; padding:4px 14px; border-radius:4px; font-size:12px; letter-spacing:0.04em;">
+    <section class="CyberBox" id="sec-accuracy-verifier" style="display:none; max-width:1160px; margin:0 auto 26px; border:2px solid rgba(255,255,255,0.16); background:var(--bg-card); box-shadow:none;">
+      <div class="BoxLegend" style="color:var(--text-main); font-weight:600;">
         THẨM ĐỊNH ĐỘ CHÍNH XÁC TÁC TỬ AI &amp; ĐỐI SOÁT GROUND TRUTH THEO YÊU CẦU
       </div>
 
       <div style="margin-bottom:18px;">
-        <div style="font-size:13px; color:#475569; line-height:1.5;">
+        <div style="font-size:13px; color:var(--text-secondary); line-height:1.5;">
           Hệ thống cho phép bạn nạp bất kỳ liên kết bài báo (TheHackerNews, CISA, BleepingComputer, Securelist...) hoặc dán trực tiếp nội dung khuyến cáo an ninh để <b>Tác tử AI cục bộ phân tích tức thì</b>, đối soát thực tế và đo lường định lượng các chỉ số khoa học: <b>Precision (Độ Chuẩn Xác), Recall (Độ Bao Phủ), F1-Score &amp; Trust Score</b>.
         </div>
       </div>
 
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-bottom:16px;">
         <!-- CỘT TRÁI: ĐẦU VÀO DỮ LIỆU -->
-        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:16px;">
-          <b style="color:#0f172a; font-size:13.5px; display:block; margin-bottom:10px;">1. Nạp Bài Báo Thẩm Định</b>
+        <div style="background:var(--bg-subtle); border:1px solid var(--border-main); border-radius:8px; padding:16px;">
+          <b style="color:var(--text-main); font-size:13.5px; display:block; margin-bottom:10px;">1. Nạp Bài Báo Thẩm Định</b>
 
           <label class="FieldLabel" style="font-size:11.5px;">CÁCH 1: DÁN ĐƯỜNG DẪN URL BÀI BÁO (TỰ ĐỘNG CÀO DỮ LIỆU)</label>
           <div style="display:flex; gap:8px; margin-bottom:12px;">
             <input type="text" id="verifUrlInput" class="CleanInput" style="flex:1; font-size:12px;" placeholder="https://thehackernews.com/..." />
-            <button type="button" class="CleanBtn" style="background:#7c3aed; color:#ffffff; border:none; border-radius:4px; font-weight:700; font-size:11.5px; padding:6px 14px; cursor:pointer;" onclick="verifFetchUrl()">
-              📥 Tải Báo
+            <button type="button" class="CleanBtn" style="background:var(--bg-raised); color:var(--text-main); border:1px solid var(--border-dark); border-radius:8px; font-weight:600; font-size:12px; padding:6px 14px; cursor:pointer; white-space:nowrap; flex-shrink:0;" onclick="verifFetchUrl()">
+              Tải Báo
             </button>
           </div>
 
@@ -1388,13 +1550,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <textarea id="verifContentInput" class="CleanInput" style="width:100%; min-height:160px; font-size:12px; font-family:var(--font-mono); line-height:1.4;" placeholder="Dán nội dung toàn văn bài báo hoặc báo cáo mã độc vào đây..."></textarea>
 
           <!-- NHẬN DẠNG GROUND TRUTH TÙY CHỌN -->
-          <div style="margin-top:12px; background:#ffffff; border:1px dashed #cbd5e1; border-radius:6px; padding:10px 12px;">
+          <div style="margin-top:12px; background:var(--bg-card); border:1px dashed var(--border-dark); border-radius:6px; padding:10px 12px;">
             <div style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;" onclick="toggleVerifGtDrawer()">
-              <b style="font-size:12px; color:#334155;">[+] Bộ Nhãn Chuẩn Ground Truth (Tùy chọn - Dùng để tính TP/FP/FN/F1)</b>
-              <span id="verifGtToggleText" style="font-size:11px; color:#2563eb;">Mở rộng</span>
+              <b style="font-size:12px; color:var(--text-secondary);">[+] Bộ Nhãn Chuẩn Ground Truth (Tùy chọn - Dùng để tính TP/FP/FN/F1)</b>
+              <span id="verifGtToggleText" style="font-size:11px; color:var(--info); white-space:nowrap; flex-shrink:0;">Mở rộng</span>
             </div>
             <div id="verifGtDrawer" style="display:none; margin-top:10px;">
-              <div style="font-size:11px; color:#64748b; margin-bottom:8px;">Nhập các chỉ số bạn biết trước (ngăn cách bằng dấu phẩy) để đối chứng với kết quả AI trích xuất:</div>
+              <div style="font-size:11px; color:var(--text-muted); margin-bottom:8px;">Nhập các chỉ số bạn biết trước (ngăn cách bằng dấu phẩy) để đối chứng với kết quả AI trích xuất:</div>
               <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:6px;">
                 <div>
                   <label class="FieldLabel" style="font-size:10.5px;">CVE KỲ VỌNG</label>
@@ -1418,65 +1580,65 @@ HTML_PAGE = r"""<!DOCTYPE html>
             </div>
           </div>
 
-          <button type="button" class="CleanBtn btn-primary" id="btnRunVerif" style="width:100%; margin-top:14px; background:#7c3aed; border-color:#6d28d9; padding:10px; font-size:13px; font-weight:700;" onclick="runSingleArticleVerification()">
-            🚀 BẮT ĐẦU PHÂN TÍCH &amp; ĐO ĐỘ CHÍNH XÁC AI
+          <button type="button" class="CleanBtn btn-primary" id="btnRunVerif" style="width:100%; margin-top:14px; height:38px; background:var(--cta-bg); color:var(--cta-text); border-color:var(--cta-bg); font-size:13px; font-weight:600;" onclick="runSingleArticleVerification()">
+            BẮT ĐẦU PHÂN TÍCH &amp; ĐO ĐỘ CHÍNH XÁC AI
           </button>
         </div>
 
         <!-- CỘT PHẢI: KẾT QUẢ THẨM ĐỊNH & BẢNG ĐIỂM KHOA HỌC -->
-        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:16px;">
-          <b style="color:#0f172a; font-size:13.5px; display:block; margin-bottom:10px;">2. Thước Đo Định Lượng Khoa Học (Scientific Scorecard)</b>
+        <div style="background:var(--bg-subtle); border:1px solid var(--border-main); border-radius:8px; padding:16px;">
+          <b style="color:var(--text-main); font-size:13.5px; display:block; margin-bottom:10px;">2. Thước Đo Định Lượng Khoa Học (Scientific Scorecard)</b>
 
           <!-- Metric Cards Grid -->
           <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-bottom:14px;">
-            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:8px; text-align:center;">
-              <div style="font-size:10.5px; color:#64748b; font-weight:600;">PRECISION</div>
-              <div id="verifMetricPrec" style="font-size:18px; font-weight:800; color:#2563eb;">--%</div>
-              <div style="font-size:9.5px; color:#94a3b8;">Độ Chuẩn Xác</div>
+            <div style="background:var(--bg-card); border:1px solid var(--border-main); border-radius:6px; padding:8px; text-align:center;">
+              <div style="font-size:10.5px; color:var(--text-muted); font-weight:600;">PRECISION</div>
+              <div id="verifMetricPrec" style="font-size:18px; font-weight:800; color:var(--info);">--%</div>
+              <div style="font-size:9.5px; color:var(--text-muted);">Độ Chuẩn Xác</div>
             </div>
-            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:8px; text-align:center;">
-              <div style="font-size:10.5px; color:#64748b; font-weight:600;">RECALL</div>
+            <div style="background:var(--bg-card); border:1px solid var(--border-main); border-radius:6px; padding:8px; text-align:center;">
+              <div style="font-size:10.5px; color:var(--text-muted); font-weight:600;">RECALL</div>
               <div id="verifMetricRec" style="font-size:18px; font-weight:800; color:#059669;">--%</div>
-              <div style="font-size:9.5px; color:#94a3b8;">Độ Bao Phủ</div>
+              <div style="font-size:9.5px; color:var(--text-muted);">Độ Bao Phủ</div>
             </div>
-            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:8px; text-align:center;">
-              <div style="font-size:10.5px; color:#64748b; font-weight:600;">F1-SCORE</div>
-              <div id="verifMetricF1" style="font-size:18px; font-weight:800; color:#7c3aed;">--%</div>
-              <div style="font-size:9.5px; color:#94a3b8;">Cân Bằng F1</div>
+            <div style="background:var(--bg-card); border:1px solid var(--border-main); border-radius:6px; padding:8px; text-align:center;">
+              <div style="font-size:10.5px; color:var(--text-muted); font-weight:600;">F1-SCORE</div>
+              <div id="verifMetricF1" style="font-size:18px; font-weight:800; color:#e8edf3;">--%</div>
+              <div style="font-size:9.5px; color:var(--text-muted);">Cân Bằng F1</div>
             </div>
-            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:8px; text-align:center;">
-              <div style="font-size:10.5px; color:#64748b; font-weight:600;">TRUST SCORE</div>
+            <div style="background:var(--bg-card); border:1px solid var(--border-main); border-radius:6px; padding:8px; text-align:center;">
+              <div style="font-size:10.5px; color:var(--text-muted); font-weight:600;">TRUST SCORE</div>
               <div id="verifMetricTrust" style="font-size:18px; font-weight:800; color:#ea580c;">--%</div>
-              <div style="font-size:9.5px; color:#94a3b8;">Chống Bịa Đặt</div>
+              <div style="font-size:9.5px; color:var(--text-muted);">Chống Bịa Đặt</div>
             </div>
           </div>
 
           <!-- Chi tiết phân tích thực thể trích xuất -->
-          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:12px; margin-bottom:12px; min-height:140px;">
+          <div style="background:var(--bg-card); border:1px solid var(--border-main); border-radius:6px; padding:12px; margin-bottom:12px; min-height:140px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-              <b style="font-size:12px; color:#334155;">Thực Thể An Ninh Trích Xuất:</b>
-              <span id="verifElapsedBadge" style="font-size:11px; font-family:monospace; color:#64748b;">Thời gian: --</span>
+              <b style="font-size:12px; color:var(--text-secondary);">Thực Thể An Ninh Trích Xuất:</b>
+              <span id="verifElapsedBadge" style="font-size:11px; font-family:monospace; color:var(--text-muted);">Thời gian: --</span>
             </div>
             <div id="verifExtractedBadges" style="display:flex; flex-wrap:wrap; gap:6px; font-size:11.5px;">
-              <span style="color:#94a3b8; font-style:italic;">(Chưa có dữ liệu. Nhấn 'Bắt Đầu Phân Tích' để Tác tử AI đọc bài báo)</span>
+              <span style="color:var(--text-muted); font-style:italic;">(Chưa có dữ liệu. Nhấn 'Bắt Đầu Phân Tích' để Tác tử AI đọc bài báo)</span>
             </div>
           </div>
 
           <!-- XAI Grounding Text Highlights -->
-          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:12px; max-height:130px; overflow-y:auto;">
-            <b style="font-size:11.5px; color:#334155; display:block; margin-bottom:6px;">Bằng Chứng xAI (Verbatim Grounding Audit):</b>
-            <div id="verifXaiBox" style="font-size:11px; color:#64748b; line-height:1.4; font-family:var(--font-mono);">
+          <div style="background:var(--bg-card); border:1px solid var(--border-main); border-radius:6px; padding:12px; max-height:130px; overflow-y:auto;">
+            <b style="font-size:11.5px; color:var(--text-secondary); display:block; margin-bottom:6px;">Bằng Chứng xAI (Verbatim Grounding Audit):</b>
+            <div id="verifXaiBox" style="font-size:11px; color:var(--text-muted); line-height:1.4; font-family:var(--font-mono);">
               (Bằng chứng từ khóa kích hoạt suy luận sẽ hiển thị tại đây sau khi phân tích)
             </div>
           </div>
 
           <!-- Actions -->
           <div style="display:flex; gap:8px; margin-top:12px;">
-            <button type="button" class="CleanBtn" id="btnExportVerifMd" style="flex:1; font-size:11.5px; font-weight:600; padding:6px; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;" onclick="exportVerifReportMarkdown()">
-              📄 Xuất Báo Cáo Markdown
+            <button type="button" class="CleanBtn" id="btnExportVerifMd" style="flex:1; font-size:11.5px; font-weight:600; padding:6px; background:var(--info-bg); color:var(--info); border:1px solid var(--info-border);" onclick="exportVerifReportMarkdown()">
+              Xuất Báo Cáo Markdown
             </button>
-            <button type="button" class="CleanBtn" id="btnAddVerifToSkills" style="flex:1; font-size:11.5px; font-weight:600; padding:6px; background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0;" onclick="saveVerifArticleToDatabase()">
-              💾 Lưu Vào Kho Bài Báo &amp; Sinh Skill
+            <button type="button" class="CleanBtn" id="btnAddVerifToSkills" style="flex:1; font-size:11.5px; font-weight:600; padding:6px; background:var(--safe-bg); color:var(--safe); border:1px solid var(--safe-border);" onclick="saveVerifArticleToDatabase()">
+              Lưu Vào Kho Bài Báo &amp; Sinh Skill
             </button>
           </div>
         </div>
@@ -1488,30 +1650,30 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <!-- ============================================================== -->
     <!-- MỤC 0: WIZARD QUY TRÌNH PHÒNG THỦ TỰ HÀNH 5 BƯỚC              -->
     <!-- ============================================================== -->
-    <section class="CyberBox" id="sec-wizard" style="margin-bottom:24px; border:2px solid #3b82f6; background:#ffffff; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
-      <div id="wizardBoxLegend" class="BoxLegend" style="background:#2563eb; color:#ffffff; font-weight:700; padding:4px 14px; border-radius:4px; font-size:12px;">
+    <section class="CyberBox" id="sec-wizard" style="margin-bottom:24px; border:1px solid var(--border-dark); background:var(--bg-card); box-shadow:none;">
+      <div id="wizardBoxLegend" class="BoxLegend" style="color:var(--text-main); font-weight:600;">
         Quy trình thiết lập phòng thủ tác tử (5 bước)
       </div>
 
       <!-- Stepper Nav Bar (5 Bước mạch lạc) -->
-      <div id="wizardStepperNav" style="display:flex; justify-content:space-between; align-items:center; margin:16px 0 24px 0; background:#f8fafc; padding:12px 18px; border-radius:8px; border:1px solid #e2e8f0; flex-wrap:wrap; gap:8px;">
-        <div id="stepBadge1" class="WizardStepBadge active" style="font-weight:700; padding:6px 12px; border-radius:20px; font-size:11.5px; background:#2563eb; color:#ffffff;">
+      <div id="wizardStepperNav" style="display:flex; justify-content:space-between; align-items:center; margin:16px 0 24px 0; background:var(--bg-subtle); padding:12px 18px; border-radius:8px; border:1px solid var(--border-main); flex-wrap:wrap; gap:8px;">
+        <div id="stepBadge1" class="WizardStepBadge active" style="font-weight:700; padding:6px 12px; border-radius:20px; font-size:11.5px; background:#f1f5f9; color:#0b0d10;">
           1. Chọn Model AI &amp; Phần Cứng
         </div>
-        <span style="color:#94a3b8; font-weight:bold;">&rarr;</span>
-        <div id="stepBadge2" class="WizardStepBadge" style="font-weight:600; padding:6px 12px; border-radius:20px; font-size:11.5px; background:#e2e8f0; color:#475569;">
+        <span style="color:var(--text-muted); font-weight:bold;">&rarr;</span>
+        <div id="stepBadge2" class="WizardStepBadge" style="font-weight:600; padding:6px 12px; border-radius:20px; font-size:11.5px; background:var(--bg-raised); color:var(--text-secondary);">
           2. Quét AST &amp; Điểm Nóng
         </div>
-        <span style="color:#94a3b8; font-weight:bold;">&rarr;</span>
-        <div id="stepBadge3" class="WizardStepBadge" style="font-weight:600; padding:6px 12px; border-radius:20px; font-size:11.5px; background:#e2e8f0; color:#475569;">
+        <span style="color:var(--text-muted); font-weight:bold;">&rarr;</span>
+        <div id="stepBadge3" class="WizardStepBadge" style="font-weight:600; padding:6px 12px; border-radius:20px; font-size:11.5px; background:var(--bg-raised); color:var(--text-secondary);">
           3. Chọn Scope Phòng Thủ
         </div>
-        <span style="color:#94a3b8; font-weight:bold;">&rarr;</span>
-        <div id="stepBadge4" class="WizardStepBadge" style="font-weight:600; padding:6px 12px; border-radius:20px; font-size:11.5px; background:#e2e8f0; color:#475569;">
+        <span style="color:var(--text-muted); font-weight:bold;">&rarr;</span>
+        <div id="stepBadge4" class="WizardStepBadge" style="font-weight:600; padding:6px 12px; border-radius:20px; font-size:11.5px; background:var(--bg-raised); color:var(--text-secondary);">
           4. Thiết Lập Thời Gian
         </div>
-        <span style="color:#94a3b8; font-weight:bold;">&rarr;</span>
-        <div id="stepBadge5" class="WizardStepBadge" style="font-weight:600; padding:6px 12px; border-radius:20px; font-size:11.5px; background:#e2e8f0; color:#475569;">
+        <span style="color:var(--text-muted); font-weight:bold;">&rarr;</span>
+        <div id="stepBadge5" class="WizardStepBadge" style="font-weight:600; padding:6px 12px; border-radius:20px; font-size:11.5px; background:var(--bg-raised); color:var(--text-secondary);">
           5. Giám sát &amp; đồng bộ Skill live
         </div>
       </div>
@@ -1520,54 +1682,37 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <!-- BƯỚC 0: MÀN HÌNH KHỞI ĐẦU TỐI GIẢN (NÚT HÌNH TRÒN CHÍNH GIỮA) -->
       <!-- ============================================================== -->
       <div id="wizardCard0" class="WizardCard" style="display:block; text-align:center; padding:30px 15px;">
-        <div style="max-width:720px; margin:0 auto; background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; padding:32px 24px; box-shadow:0 4px 20px rgba(0,0,0,0.04);">
+        <div style="max-width:720px; margin:0 auto; background:var(--bg-card); border:1px solid var(--border-main); border-radius:12px; padding:32px 24px; box-shadow:none;">
           
-          <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:1px; color:#2563eb; margin-bottom:6px;">
+          <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:1px; color:var(--info); margin-bottom:6px;">
             HỆ THỐNG AN NINH MẠNG TỰ HÀNH CTI AGENTIC DEFENSE
           </div>
           
-          <h2 style="font-size:22px; font-weight:800; color:#0f172a; margin-bottom:12px;">
+          <h2 style="font-size:22px; font-weight:800; color:var(--text-main); margin-bottom:12px;">
             Thiết Lập Phòng Thủ Ngữ Cảnh Dự Án
           </h2>
 
           <!-- Thẻ tóm tắt dự án & phần cứng -->
-          <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:12px 18px; margin-bottom:28px; display:inline-flex; align-items:center; gap:16px; flex-wrap:wrap; justify-content:center; font-size:13px; color:#334155;">
+          <div style="background:var(--bg-subtle); border:1px solid var(--border-dark); border-radius:8px; padding:12px 18px; margin-bottom:28px; display:inline-flex; align-items:center; gap:16px; flex-wrap:wrap; justify-content:center; font-size:13px; color:var(--text-secondary);">
             <div>
-              Dự án mục tiêu: <b id="landingTargetName" style="color:#0f172a;">-</b>
-              <span id="landingTargetPath" style="font-family:monospace; color:#64748b; font-size:11.5px; margin-left:4px;">(-)</span>
+              Dự án mục tiêu: <b id="landingTargetName" style="color:var(--text-main);">-</b>
+              <span id="landingTargetPath" style="font-family:monospace; color:var(--text-muted); font-size:11.5px; margin-left:4px;">(-)</span>
             </div>
             <div style="color:#cbd5e1;">|</div>
             <div>
-              Phần cứng: <b id="landingHardwareSummary" style="color:#2563eb;">Đang nhận diện phần cứng... &bull; Sẵn sàng tại Bước 1 (Chọn Model &amp; Khảo Sát)</b>
+              Phần cứng: <b id="landingHardwareSummary" style="color:var(--info);">Đang nhận diện phần cứng... &bull; Sẵn sàng tại Bước 1 (Chọn Model &amp; Khảo Sát)</b>
             </div>
           </div>
 
-          <!-- NÚT HÌNH TRÒN TO CHÍNH GIỮA (CIRCULAR SCAN BUTTON) -->
-          <div style="display:flex; justify-content:center; align-items:center; margin:15px 0 25px 0;">
-            <button type="button" id="btnLandingCircularScan" onclick="startLandingScan()" style="
-              width: 195px;
-              height: 195px;
-              border-radius: 50%;
-              background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-              border: 5px solid #bfdbfe;
-              color: #ffffff;
-              cursor: pointer;
-              box-shadow: 0 12px 32px rgba(37, 99, 235, 0.35);
-              transition: all 0.25s ease-in-out;
-              display: flex;
-              flex-direction: column;
-              align-items: center;
-              justify-content: center;
-              outline: none;
-            " onmouseover="this.style.transform='scale(1.06)'; this.style.boxShadow='0 18px 40px rgba(37,99,235,0.45)';" onmouseout="this.style.transform='scale(1)'; this.style.boxShadow='0 12px 32px rgba(37,99,235,0.35)';">
-              <span style="font-size:13px; font-weight:700; letter-spacing:1px; opacity:0.9; text-transform:uppercase;">BẮT ĐẦU</span>
-              <span style="font-size:20px; font-weight:900; letter-spacing:1.2px; margin-top:2px; text-transform:uppercase;">CHỌN MODEL &amp; BẢO VỆ</span>
-              <span style="font-size:11px; opacity:0.8; margin-top:4px;">(Click để khảo sát &amp; bắt đầu)</span>
+          <!-- NÚT KHỞI ĐỘNG CHÍNH -->
+          <div style="display:flex; justify-content:center; align-items:center; margin:16px 0 20px 0;">
+            <button type="button" id="btnLandingCircularScan" onclick="startLandingScan()" class="CleanBtn btn-primary" style="height:44px; padding:0 28px; font-size:14px; border-radius:10px;">
+              Bắt đầu khảo sát &amp; bảo vệ dự án
             </button>
           </div>
 
-          <p style="font-size:12.5px; color:#64748b; margin:0; line-height:1.6;">
-            Nhấn vào nút tròn để khảo sát phần cứng máy tính, chọn mô hình AI tối ưu và khởi động quy trình bảo vệ dự án 6 bước.
+          <p style="font-size:12.5px; color:var(--text-muted); margin:0; line-height:1.6;">
+            Nhấn vào nút tròn để khảo sát phần cứng máy tính, chọn mô hình AI tối ưu và khởi động quy trình bảo vệ dự án 5 bước.
           </p>
         </div>
       </div>
@@ -1577,23 +1722,23 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <!-- ============================================================== -->
       <div id="wizardCard1" class="WizardCard" style="display:none;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
-          <h3 style="font-size:16px; margin:0; color:#0f172a;">Bước 1: Chọn Mô Hình AI Thích Ứng Cấu Hình Phần Cứng (Hardware-Aware Model Selection)</h3>
+          <h3 style="font-size:16px; margin:0; color:var(--text-main);">Bước 1: Chọn Mô Hình AI Thích Ứng Cấu Hình Phần Cứng (Hardware-Aware Model Selection)</h3>
           <div class="AgentLedPill state-ready" id="step1AgentLedPill">
             <span class="AgentLedDot state-ready"></span>
-            <span style="font-size:11.5px; font-weight:700; color:#15803d;">ĐÈN TÁC TỬ: SỐNG &amp; SẴN SÀNG</span>
+            <span style="font-size:11.5px; font-weight:700; color:var(--safe);">ĐÈN TÁC TỬ: SỐNG &amp; SẴN SÀNG</span>
           </div>
         </div>
-        <p style="color:#64748b; font-size:13px; margin-bottom:16px;">
+        <p style="color:var(--text-muted); font-size:13px; margin-bottom:16px;">
           Hệ thống tự động phát hiện năng lực CPU, GPU, VRAM và <b>chọn sẵn mô hình mạnh nhất</b> mà máy tính của bạn có thể vận hành trơn tru. Bạn có thể giữ nguyên mặc định hoặc nhấp chọn mô hình khác tùy ý:
         </p>
 
         <!-- Thẻ thông số phần cứng -->
-        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:14px 18px; margin-bottom:18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-          <div style="font-size:12.5px; color:#334155; line-height:1.7;">
-            <div><b>Card Đồ Họa (GPU):</b> <span id="wzGpuText" style="color:#0f172a; font-weight:600;">Đang nhận diện...</span></div>
-            <div><b>Bộ Vi Xử Lý (CPU):</b> <span id="wzCpuText" style="color:#0f172a; font-weight:600;">Đang nhận diện...</span> &bull; <b>RAM:</b> <span id="wzRamText" style="color:#0f172a; font-weight:600;">-- GB</span></div>
+        <div style="background:var(--bg-subtle); border:1px solid var(--border-dark); border-radius:8px; padding:14px 18px; margin-bottom:18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div style="font-size:12.5px; color:var(--text-secondary); line-height:1.7;">
+            <div><b>Card Đồ Họa (GPU):</b> <span id="wzGpuText" style="color:var(--text-main); font-weight:600;">Đang nhận diện...</span></div>
+            <div><b>Bộ Vi Xử Lý (CPU):</b> <span id="wzCpuText" style="color:var(--text-main); font-weight:600;">Đang nhận diện...</span> &bull; <b>RAM:</b> <span id="wzRamText" style="color:var(--text-main); font-weight:600;">-- GB</span></div>
           </div>
-          <div id="wzHardwareSummaryTag" style="font-size:12px; font-weight:700; color:#15803d; background:#dcfce7; border:1px solid #86efac; padding:4px 12px; border-radius:6px;">
+          <div id="wzHardwareSummaryTag" style="font-size:12px; font-weight:700; color:var(--safe); background:var(--safe-bg); border:1px solid var(--safe-border); padding:4px 12px; border-radius:6px;">
             CẤU HÌNH ĐỒ HỌA TIÊU CHUẨN
           </div>
         </div>
@@ -1604,10 +1749,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
         </div>
 
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-          <button type="button" class="CleanBtn" style="padding:10px 18px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; border-radius:6px; cursor:pointer;" onclick="wizardGotoStep(0)">
+          <button type="button" class="CleanBtn" style="padding:10px 18px; border:1px solid var(--border-dark); background:var(--bg-card); color:var(--text-secondary); border-radius:6px; cursor:pointer;" onclick="wizardGotoStep(0)">
             &larr; Quay Lại Bắt Đầu
           </button>
-          <button type="button" class="CleanBtn btn-primary" style="padding:12px 28px; font-weight:700; background:#2563eb; color:#ffffff; border:none; border-radius:6px; cursor:pointer; box-shadow:0 4px 14px rgba(37,99,235,0.3);" onclick="wizardConfirmStep1ModelAndProceed()">
+          <button type="button" class="CleanBtn btn-primary" style="padding:12px 28px; font-weight:700; background:#f1f5f9; color:#0b0d10; border:none; border-radius:6px; cursor:pointer; box-shadow:none;" onclick="wizardConfirmStep1ModelAndProceed()">
             [ XÁC NHẬN MODEL NÀY &amp; TIẾP TỤC BƯỚC 2: QUÉT MÃ NGUỒN &rarr; ]
           </button>
         </div>
@@ -1617,136 +1762,136 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <!-- BƯỚC 2: QUÉT SÂU AST & ĐỊNH DANH DỰ ÁN (SỬ DỤNG MODEL BƯỚC 1)  -->
       <!-- ============================================================== -->
       <div id="wizardCard2" class="WizardCard" style="display:none;">
-        <h3 style="font-size:16px; margin-bottom:8px; color:#0f172a;">Bước 2: Quét Sâu Cây AST Mã Nguồn &amp; Định Danh Kiến Trúc Dự Án</h3>
-        <p style="color:#64748b; font-size:13px; margin-bottom:14px;">
+        <h3 style="font-size:16px; margin-bottom:8px; color:var(--text-main);">Bước 2: Quét Sâu Cây AST Mã Nguồn &amp; Định Danh Kiến Trúc Dự Án</h3>
+        <p style="color:var(--text-muted); font-size:13px; margin-bottom:14px;">
           Tác tử AI Codebase Inspector sẽ sử dụng mô hình AI đã chọn ở Bước 1 để duyệt cây thư mục, đọc cú pháp AST để nhận diện ngôn ngữ, framework, phiên bản môi trường và bóc tách các điểm nóng nhạy cảm.
         </p>
 
         <!-- Thẻ hiển thị Model AI đang được sử dụng để quét mã nguồn -->
-        <div style="background:#eff6ff; border:1.5px solid #bfdbfe; border-radius:8px; padding:10px 16px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <div style="display:flex; align-items:center; gap:8px; font-size:13px; color:#1e40af;">
+        <div style="background:var(--info-bg); border:1px solid var(--info-border); border-radius:8px; padding:10px 16px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <div style="display:flex; align-items:center; gap:8px; font-size:13px; color:#9ecbff;">
             <span class="AgentLedDot state-ready" id="step2AgentLedDot"></span>
-            <span>Mô hình AI thực thi: <b id="step2ActiveModelName" style="color:#1d4ed8;">auto-detect</b></span>
+            <span>Mô hình AI thực thi: <b id="step2ActiveModelName" style="color:var(--info);">auto-detect</b></span>
             <span style="color:#93c5fd;">&bull;</span>
-            <span id="step2ActiveHwInfo" style="color:#475569; font-size:12px;">Local Compute</span>
+            <span id="step2ActiveHwInfo" style="color:var(--text-secondary); font-size:12px;">Local Compute</span>
           </div>
-          <button type="button" class="CleanBtn" style="font-size:11.5px; padding:3px 10px; background:#ffffff; color:#2563eb; border:1px solid #bfdbfe; border-radius:4px; font-weight:600; cursor:pointer;" onclick="wizardGotoStep(1)">
+          <button type="button" class="CleanBtn" style="font-size:11.5px; padding:3px 10px; background:var(--bg-card); color:var(--info); border:1px solid var(--info-border); border-radius:4px; font-weight:600; cursor:pointer;" onclick="wizardGotoStep(1)">
             &larr; Đổi Model ở Bước 1
           </button>
         </div>
 
         <!-- Thẻ dự án hiện tại -->
-        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:16px; margin-bottom:16px;">
+        <div style="background:var(--bg-subtle); border:1px solid var(--border-dark); border-radius:8px; padding:16px; margin-bottom:16px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
             <div>
-              <span style="font-size:11px; font-weight:700; color:#2563eb; background:#eff6ff; border:1px solid #bfdbfe; padding:2px 8px; border-radius:4px;">
+              <span style="font-size:11px; font-weight:700; color:var(--info); background:var(--info-bg); border:1px solid var(--info-border); padding:2px 8px; border-radius:4px;">
                 DỰ ÁN MỤC TIÊU
               </span>
-              <span id="step1TargetName" style="font-size:15px; font-weight:700; color:#0f172a; margin-left:8px;">My_Website</span>
+              <span id="step1TargetName" style="font-size:15px; font-weight:700; color:var(--text-main); margin-left:8px;">My_Website</span>
             </div>
-            <div style="font-size:11.5px; color:#64748b;">
-              <a href="javascript:void(0)" onclick="toggleStep1AdvancedOptions()" id="toggleStep1OptLink" style="color:#2563eb; font-weight:600; text-decoration:none;">
+            <div style="font-size:11.5px; color:var(--text-muted);">
+              <a href="javascript:void(0)" onclick="toggleStep1AdvancedOptions()" id="toggleStep1OptLink" style="color:var(--info); font-weight:600; text-decoration:none;">
                 [+] Tùy chọn nâng cao: Đổi thư mục hoặc dán link Git
               </a>
             </div>
           </div>
 
-          <div style="font-family:monospace; font-size:12.5px; color:#334155; background:#ffffff; border:1px solid #e2e8f0; padding:8px 12px; border-radius:4px; word-break:break-all;">
-            <span style="color:#64748b;">Đường dẫn:</span> <span id="step1TargetPath">./target_projects/My_Website</span>
+          <div style="font-family:monospace; font-size:12.5px; color:var(--text-secondary); background:var(--bg-card); border:1px solid var(--border-main); padding:8px 12px; border-radius:4px; word-break:break-all;">
+            <span style="color:var(--text-muted);">Đường dẫn:</span> <span id="step1TargetPath">./target_projects/My_Website</span>
           </div>
 
           <!-- Drawer tùy chọn nâng cao -->
-          <div id="step1AdvancedDrawer" style="display:none; margin-top:14px; padding-top:14px; border-top:1px dashed #cbd5e1;">
-            <label class="FieldLabel" style="font-size:12px; font-weight:700; color:#1e293b; margin-bottom:6px; display:block;">
+          <div id="step1AdvancedDrawer" style="display:none; margin-top:14px; padding-top:14px; border-top:1px solid var(--border-main);">
+            <label class="FieldLabel" style="font-size:12px; font-weight:700; color:var(--text-main); margin-bottom:6px; display:block;">
               THAY ĐỔI ĐƯỜNG DẪN THƯ MỤC TRÊN MÁY TÍNH:
             </label>
             <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
-              <input type="text" id="wizardInputTarget" class="CleanInput" style="flex:1; min-width:280px; font-family:monospace; padding:8px 12px; font-size:13px; border:1px solid #cbd5e1; border-radius:6px;" value="./target_projects/My_Website" oninput="debounceValidateFolder()" />
-              <button type="button" id="btnBrowseNativeFolder" class="CleanBtn" style="background:#2563eb; color:#ffffff; font-weight:700; padding:8px 14px; border-radius:6px; border:none; cursor:pointer;" onclick="triggerBrowseNativeFolder()">
+              <input type="text" id="wizardInputTarget" class="CleanInput" style="flex:1; min-width:280px; font-family:monospace; padding:8px 12px; font-size:13px; border:1px solid var(--border-dark); border-radius:6px;" value="./target_projects/My_Website" oninput="debounceValidateFolder()" />
+              <button type="button" id="btnBrowseNativeFolder" class="CleanBtn" style="background:#f1f5f9; color:#0b0d10; font-weight:700; padding:8px 14px; border-radius:6px; border:none; cursor:pointer;" onclick="triggerBrowseNativeFolder()">
                 Duyệt File Explorer...
               </button>
-              <button type="button" class="CleanBtn" style="background:#ffffff; color:#475569; font-weight:600; padding:8px 12px; border-radius:6px; border:1px solid #cbd5e1; cursor:pointer;" onclick="openDirectoryBrowserModal()">
+              <button type="button" class="CleanBtn" style="background:var(--bg-card); color:var(--text-secondary); font-weight:600; padding:8px 12px; border-radius:6px; border:1px solid var(--border-dark); cursor:pointer;" onclick="openDirectoryBrowserModal()">
                 Duyệt Cây Thư Mục
               </button>
             </div>
             <div style="margin-bottom:10px;">
-              <label class="FieldLabel" style="font-size:12px; font-weight:600; color:#475569; margin-bottom:4px; display:block;">HOẶC NHẬP LINK GITHUB (TỰ ĐỘNG CLONE):</label>
-              <input type="text" id="wizardInputClone" class="CleanInput" style="width:100%; font-family:monospace; padding:8px 12px; border:1px solid #cbd5e1; border-radius:6px;" placeholder="https://github.com/username/vulnerable-web-app.git" />
+              <label class="FieldLabel" style="font-size:12px; font-weight:600; color:var(--text-secondary); margin-bottom:4px; display:block;">HOẶC NHẬP LINK GITHUB (TỰ ĐỘNG CLONE):</label>
+              <input type="text" id="wizardInputClone" class="CleanInput" style="width:100%; font-family:monospace; padding:8px 12px; border:1px solid var(--border-dark); border-radius:6px;" placeholder="https://github.com/username/vulnerable-web-app.git" />
             </div>
             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-              <span style="font-size:11.5px; color:#64748b; font-weight:700;">CHỌN NHANH:</span>
-              <button type="button" class="CleanBtn" style="font-size:11.5px; padding:3px 8px; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; font-weight:600; border-radius:4px; cursor:pointer;" onclick="setWizardTarget('./target_projects/My_Website')">My_Website (PHP)</button>
-              <button type="button" class="CleanBtn" style="font-size:11.5px; padding:3px 8px; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; font-weight:600; border-radius:4px; cursor:pointer;" onclick="setWizardTarget('./target_projects/demo_vulnerable_php_app')">Demo PHP Lỗi (RCE)</button>
-              <button type="button" class="CleanBtn" style="font-size:11.5px; padding:3px 8px; background:#f8fafc; color:#334155; border:1px solid #cbd5e1; font-weight:600; border-radius:4px; cursor:pointer;" onclick="setWizardTarget('.')">Đồ Án Hiện Tại</button>
+              <span style="font-size:11.5px; color:var(--text-muted); font-weight:700;">CHỌN NHANH:</span>
+              <button type="button" class="CleanBtn" style="font-size:11.5px; padding:3px 8px; background:var(--info-bg); color:var(--info); border:1px solid var(--info-border); font-weight:600; border-radius:4px; cursor:pointer;" onclick="setWizardTarget('./target_projects/My_Website')">My_Website (PHP)</button>
+              <button type="button" class="CleanBtn" style="font-size:11.5px; padding:3px 8px; background:var(--danger-bg); color:var(--danger); border:1px solid var(--danger-border); font-weight:600; border-radius:4px; cursor:pointer;" onclick="setWizardTarget('./target_projects/demo_vulnerable_php_app')">Demo PHP Lỗi (RCE)</button>
+              <button type="button" class="CleanBtn" style="font-size:11.5px; padding:3px 8px; background:var(--bg-subtle); color:var(--text-secondary); border:1px solid var(--border-dark); font-weight:600; border-radius:4px; cursor:pointer;" onclick="setWizardTarget('.')">Đồ Án Hiện Tại</button>
             </div>
           </div>
         </div>
 
         <!-- Nút Bắt đầu quét -->
         <div style="text-align:center; margin:18px 0 16px;">
-          <button type="button" id="btnRunStep1" class="CleanBtn btn-primary" style="padding:14px 44px; font-size:16px; font-weight:700; background:#2563eb; color:#ffffff; border:none; border-radius:6px; cursor:pointer; box-shadow:0 6px 16px rgba(37,99,235,0.25); transition:all 0.2s;" onclick="wizardExecuteStep2Scan()">
+          <button type="button" id="btnRunStep1" class="CleanBtn btn-primary" style="padding:14px 44px; font-size:16px; font-weight:700; background:#f1f5f9; color:#0b0d10; border:none; border-radius:6px; cursor:pointer; box-shadow:none; transition:all 0.2s;" onclick="wizardExecuteStep2Scan()">
             [ BẮT ĐẦU QUÉT DỰ ÁN ]
           </button>
-          <div style="margin-top:8px; font-size:12.5px; color:#64748b;">
+          <div style="margin-top:8px; font-size:12.5px; color:var(--text-muted);">
             Nhấn để Tác tử AI đọc cây cú pháp AST và tự động phát hiện các điểm nóng trong mã nguồn.
           </div>
         </div>
 
         <!-- THANH TIẾN ĐỘ THỜI GIAN THỰC (REAL-TIME SCAN PROGRESS BAR) -->
-        <div id="wzScanProgressWrap" style="display:none; margin:16px 0 14px; background:#f8fafc; border:1.5px solid #cbd5e1; border-radius:8px; padding:14px 18px; box-shadow:0 2px 8px rgba(0,0,0,0.04);">
+        <div id="wzScanProgressWrap" style="display:none; margin:16px 0 14px; background:var(--bg-subtle); border:1px solid var(--border-dark); border-radius:8px; padding:14px 18px; box-shadow:none;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-size:12.5px;">
-            <div style="font-weight:700; color:#0f172a; display:flex; align-items:center; gap:8px;">
+            <div style="font-weight:700; color:var(--text-main); display:flex; align-items:center; gap:8px;">
               <span id="wzProgressSpinner" style="display:inline-block; width:13px; height:13px; border:2.5px solid #2563eb; border-top-color:transparent; border-radius:50%; animation:spinSlow 0.8s linear infinite;"></span>
               <span id="wzProgressStageText">Khởi tạo phân tích mã nguồn...</span>
             </div>
-            <div style="font-weight:800; color:#2563eb; font-family:monospace; font-size:14px;" id="wzProgressPercent">0%</div>
+            <div style="font-weight:800; color:var(--info); font-family:monospace; font-size:14px;" id="wzProgressPercent">0%</div>
           </div>
-          <div style="background:#e2e8f0; border-radius:6px; height:10px; overflow:hidden; position:relative;">
-            <div id="wzProgressBarFill" style="background:linear-gradient(90deg, #3b82f6, #2563eb, #1d4ed8); width:0%; height:100%; transition:width 0.25s ease; border-radius:6px;"></div>
+          <div style="background:var(--bg-raised); border-radius:6px; height:10px; overflow:hidden; position:relative;">
+            <div id="wzProgressBarFill" style="background:var(--info); width:0%; height:100%; transition:width 0.25s ease; border-radius:6px;"></div>
           </div>
-          <div style="display:flex; justify-content:space-between; font-size:11.5px; color:#64748b; margin-top:6px;">
+          <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--text-muted); margin-top:6px;">
             <span id="wzProgressDetail">Tác tử AI đang duyệt cây AST &amp; gọi Local LLM (GPU RX 6600)</span>
-            <span id="wzProgressEta" style="font-weight:600; color:#2563eb;">Ước tính: ~15s</span>
+            <span id="wzProgressEta" style="font-weight:600; color:var(--info);">Ước tính: ~15s</span>
           </div>
         </div>
 
         <!-- Live Streaming Terminal -->
-        <div id="wzScanAgentTerminal" style="display:none; background:#0f172a; color:#38bdf8; font-family:monospace; font-size:12px; padding:14px; border-radius:6px; min-height:140px; max-height:200px; overflow-y:auto; border:1px solid #1e293b; line-height:1.7; margin-bottom:16px;">
-          <div style="color:#94a3b8;">[KHỞI TẠO] Sẵn sàng kích hoạt Tác tử AI Codebase Inspector...</div>
+        <div id="wzScanAgentTerminal" style="display:none; background:#090b0f; color:#38bdf8; font-family:monospace; font-size:12px; padding:14px; border-radius:6px; min-height:140px; max-height:200px; overflow-y:auto; border:1px solid #1e293b; line-height:1.7; margin-bottom:16px;">
+          <div style="color:var(--text-muted);">[KHỞI TẠO] Sẵn sàng kích hoạt Tác tử AI Codebase Inspector...</div>
         </div>
 
         <!-- Khung Kết quả & Điểm mấu chốt (Hiện ra sau khi quét xong) -->
-        <div id="wzScanResultSummary" style="display:none; background:#f8fafc; border:1.5px solid #3b82f6; border-radius:8px; padding:16px; margin-bottom:18px;">
-          <div style="font-size:13px; font-weight:700; color:#1e40af; margin-bottom:10px; border-bottom:1px solid #e2e8f0; padding-bottom:6px;">
+        <div id="wzScanResultSummary" style="display:none; background:var(--bg-subtle); border:1px solid var(--info-border); border-radius:8px; padding:16px; margin-bottom:18px;">
+          <div style="font-size:13px; font-weight:700; color:#9ecbff; margin-bottom:10px; border-bottom:1px solid var(--border-main); padding-bottom:6px;">
             KẾT QUẢ ĐỊNH DANH MÃ NGUỒN &amp; ĐIỂM MẤU CHỐT CỦA DỰ ÁN
           </div>
           
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:10px;">
             <div>
-              <b style="color:#334155; font-size:12.5px;">Ngôn ngữ lập trình chính:</b>
+              <b style="color:var(--text-secondary); font-size:12.5px;">Ngôn ngữ lập trình chính:</b>
               <div id="wzLanguagesBadge" style="display:inline-flex; gap:6px; flex-wrap:wrap; margin-left:8px;">-</div>
             </div>
             <div>
-              <b style="color:#334155; font-size:12.5px;">Frameworks &amp; Công nghệ:</b>
+              <b style="color:var(--text-secondary); font-size:12.5px;">Frameworks &amp; Công nghệ:</b>
               <div id="wzTechsBadge" style="display:inline-flex; gap:6px; flex-wrap:wrap; margin-left:8px;">-</div>
             </div>
           </div>
 
           <div style="margin-bottom:10px;">
-            <b style="color:#334155; font-size:12.5px;">Phiên bản Runtime môi trường:</b>
+            <b style="color:var(--text-secondary); font-size:12.5px;">Phiên bản Runtime môi trường:</b>
             <div id="wzRuntimeBadge" style="display:inline-flex; gap:6px; flex-wrap:wrap; margin-left:8px;">-</div>
           </div>
 
           <!-- Sensitive Sinks Box -->
-          <div style="border-top:1px dashed #cbd5e1; padding-top:10px; margin-bottom:12px;">
-            <b style="color:#b91c1c; font-size:12.5px;">Các điểm gọi hàm nhạy cảm AST định vị được (Sensitive Sinks: exec, eval, system):</b>
-            <div id="wzSinksBox" style="font-family:monospace; font-size:11.5px; color:#334155; background:#ffffff; padding:8px 12px; border:1px solid #e2e8f0; border-radius:4px; max-height:100px; overflow-y:auto; margin-top:6px;">
+          <div style="border-top:1px solid var(--border-main); padding-top:10px; margin-bottom:12px;">
+            <b style="color:var(--danger); font-size:12.5px;">Các điểm gọi hàm nhạy cảm AST định vị được (Sensitive Sinks: exec, eval, system):</b>
+            <div id="wzSinksBox" style="font-family:monospace; font-size:11.5px; color:var(--text-secondary); background:var(--bg-card); padding:8px 12px; border:1px solid var(--border-main); border-radius:4px; max-height:100px; overflow-y:auto; margin-top:6px;">
               -
             </div>
           </div>
 
           <!-- Kết luận tác tử AI -->
-          <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:12px; font-size:13px; color:#1e3a8a; line-height:1.6;">
+          <div style="background:var(--info-bg); border:1px solid var(--info-border); border-radius:6px; padding:12px; font-size:13px; color:#9ecbff; line-height:1.6;">
             <b>KẾT LUẬN CỦA TÁC TỬ AI:</b>
             <span id="wzVerdictText">Dự án được xác định là Ứng dụng Web Đa Tầng (Full-Stack Web). Đã tự động gán phân hệ khuyến nghị: Scope A: Web &amp; API Layer.</span>
           </div>
@@ -1754,10 +1899,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
         <!-- Nút Điều Hướng Bước 2 -->
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px;">
-          <button type="button" class="CleanBtn" style="padding:10px 18px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; border-radius:6px; cursor:pointer;" onclick="wizardGotoStep(1)">
+          <button type="button" class="CleanBtn" style="padding:10px 18px; border:1px solid var(--border-dark); background:var(--bg-card); color:var(--text-secondary); border-radius:6px; cursor:pointer;" onclick="wizardGotoStep(1)">
             &larr; Quay Lại Bước 1 (Chọn Model)
           </button>
-          <button type="button" id="btnNextFromStep2" class="CleanBtn" style="padding:12px 28px; font-size:14px; font-weight:700; background:#94a3b8; color:#ffffff; border:none; border-radius:6px; cursor:not-allowed; opacity:0.5; transition:all 0.3s;" onclick="if(this.dataset.enabled==='true') wizardGotoStep(3);" disabled title="Hãy nhấn [ BẮT ĐẦU QUÉT DỰ ÁN ] trước để mở khóa bước tiếp theo">
+          <button type="button" id="btnNextFromStep2" class="CleanBtn" style="padding:12px 28px; font-size:14px; font-weight:700; background:var(--bg-raised); color:var(--text-muted); border:none; border-radius:6px; cursor:not-allowed; opacity:0.5; transition:all 0.3s;" onclick="if(this.dataset.enabled==='true') wizardGotoStep(3);" disabled title="Hãy nhấn [ BẮT ĐẦU QUÉT DỰ ÁN ] trước để mở khóa bước tiếp theo">
             [ TIẾP TỤC: CHỌN PHÂN HỆ PHÒNG THỦ (BƯỚC 3) &rarr; ]
           </button>
         </div>
@@ -1768,13 +1913,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <!-- ============================================================== -->
       <div id="wizardCard3" class="WizardCard" style="display:none;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
-          <h3 style="font-size:16px; margin:0; color:#0f172a;">Bước 3: Chọn Phân Hệ Bảo Vệ Mối Đe Dọa (CTI Threat Scope)</h3>
-          <label style="display:inline-flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700; color:#2563eb; cursor:pointer; background:#eff6ff; border:1.5px solid #bfdbfe; padding:5px 14px; border-radius:6px; transition:all 0.2s;" onmouseover="this.style.background='#dbeafe'" onmouseout="this.style.background='#eff6ff'">
-            <input type="checkbox" id="chkSelectAllScopes" onchange="toggleSelectAllScopes(this.checked)" style="width:16px; height:16px; cursor:pointer; accent-color:#2563eb;" />
+          <h3 style="font-size:16px; margin:0; color:var(--text-main);">Bước 3: Chọn Phân Hệ Bảo Vệ Mối Đe Dọa (CTI Threat Scope)</h3>
+          <label style="display:inline-flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700; color:var(--info); cursor:pointer; background:var(--info-bg); border:1px solid var(--info-border); padding:5px 14px; border-radius:6px; transition:all 0.2s;" onmouseover="this.style.background='var(--bg-raised)'" onmouseout="this.style.background='var(--info-bg)'">
+            <input type="checkbox" id="chkSelectAllScopes" onchange="toggleSelectAllScopes(this.checked)" style="width:16px; height:16px; cursor:pointer; accent-color:var(--info);" />
             CHỌN TẤT CẢ PHÂN HỆ (TOÀN DIỆN)
           </label>
         </div>
-        <p style="color:#64748b; font-size:13px; margin-bottom:16px;">
+        <p style="color:var(--text-muted); font-size:13px; margin-bottom:16px;">
           Tác tử AI đã đối chiếu mã nguồn và <b>tự động tick chọn phân hệ khuyến nghị</b> cho dự án của bạn. Bạn có thể <b>tick chọn nhiều phân hệ cùng lúc</b> để mở rộng phạm vi lá chắn bảo vệ:
         </p>
 
@@ -1782,57 +1927,57 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <div id="scopeSelectionList" style="display:flex; flex-direction:column; gap:10px; margin-bottom:20px;">
           
           <!-- Scope A: Web -->
-          <label id="scopeCard_SCOPE_WEB" style="display:flex; align-items:flex-start; gap:12px; padding:14px 18px; border-radius:8px; background:#eff6ff; border:2px solid #2563eb; cursor:pointer; transition:all 0.2s;">
-            <input type="checkbox" name="wzScopeCheckbox" value="SCOPE_WEB" checked onchange="onWizardScopeCheckboxChange()" style="margin-top:4px; width:17px; height:17px; cursor:pointer; accent-color:#2563eb;" />
+          <label id="scopeCard_SCOPE_WEB" style="display:flex; align-items:flex-start; gap:12px; padding:14px 18px; border-radius:8px; background:var(--info-bg); border:1px solid var(--info-border); cursor:pointer; transition:all 0.2s;">
+            <input type="checkbox" name="wzScopeCheckbox" value="SCOPE_WEB" checked onchange="onWizardScopeCheckboxChange()" style="margin-top:4px; width:17px; height:17px; cursor:pointer; accent-color:var(--info);" />
             <div style="flex:1;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
-                <b style="color:#0f172a; font-size:14px;">Scope A: Phân Hệ Ứng Dụng Web &amp; API Layer</b>
-                <span id="scopeWebRecBadge" style="background:#dcfce7; color:#15803d; font-size:11px; font-weight:700; padding:2px 8px; border-radius:4px;">[KHUYẾN NGHỊ TÁC TỬ]</span>
-                <span id="scopeWebSelectedBadge" style="background:#2563eb; color:#ffffff; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">ĐÃ CHỌN</span>
+                <b style="color:var(--text-main); font-size:14px;">Scope A: Phân Hệ Ứng Dụng Web &amp; API Layer</b>
+                <span id="scopeWebRecBadge" style="background:var(--safe-bg); color:var(--safe); font-size:11px; font-weight:700; padding:2px 8px; border-radius:4px;">[KHUYẾN NGHỊ TÁC TỬ]</span>
+                <span id="scopeWebSelectedBadge" style="background:#f1f5f9; color:#0b0d10; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">ĐÃ CHỌN</span>
               </div>
-              <div style="font-size:12.5px; color:#475569; line-height:1.5;">
+              <div style="font-size:12.5px; color:var(--text-secondary); line-height:1.5;">
                 Dành cho các ứng dụng Web (PHP, Node.js, Python, Java). Trọng tâm phòng thủ: SQL Injection, RCE, Webshell, Path Traversal, SSRF, XSS và các lỗ hổng web nóng.
               </div>
             </div>
           </label>
 
           <!-- Scope B: Network -->
-          <label id="scopeCard_SCOPE_NETWORK" style="display:flex; align-items:flex-start; gap:12px; padding:14px 18px; border-radius:8px; background:#ffffff; border:1px solid #cbd5e1; cursor:pointer; transition:all 0.2s;">
-            <input type="checkbox" name="wzScopeCheckbox" value="SCOPE_NETWORK" onchange="onWizardScopeCheckboxChange()" style="margin-top:4px; width:17px; height:17px; cursor:pointer; accent-color:#2563eb;" />
+          <label id="scopeCard_SCOPE_NETWORK" style="display:flex; align-items:flex-start; gap:12px; padding:14px 18px; border-radius:8px; background:var(--bg-card); border:1px solid var(--border-dark); cursor:pointer; transition:all 0.2s;">
+            <input type="checkbox" name="wzScopeCheckbox" value="SCOPE_NETWORK" onchange="onWizardScopeCheckboxChange()" style="margin-top:4px; width:17px; height:17px; cursor:pointer; accent-color:var(--info);" />
             <div style="flex:1;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
-                <b style="color:#0f172a; font-size:14px;">Scope B: Phân Hệ Hạ Tầng Mạng &amp; Vành Đai C2</b>
-                <span id="scopeNetSelectedBadge" style="display:none; background:#2563eb; color:#ffffff; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">ĐÃ CHỌN</span>
+                <b style="color:var(--text-main); font-size:14px;">Scope B: Phân Hệ Hạ Tầng Mạng &amp; Vành Đai C2</b>
+                <span id="scopeNetSelectedBadge" style="display:none; background:#f1f5f9; color:#0b0d10; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">ĐÃ CHỌN</span>
               </div>
-              <div style="font-size:12.5px; color:#475569; line-height:1.5;">
+              <div style="font-size:12.5px; color:var(--text-secondary); line-height:1.5;">
                 Dành cho hạ tầng mạng, Docker, Nginx, VPN, Gateway và tường lửa biên. Trọng tâm: Botnet Mirai, C2 churn rate, DDoS, quét cổng và brute-force.
               </div>
             </div>
           </label>
 
           <!-- Scope C: Endpoint -->
-          <label id="scopeCard_SCOPE_ENDPOINT" style="display:flex; align-items:flex-start; gap:12px; padding:14px 18px; border-radius:8px; background:#ffffff; border:1px solid #cbd5e1; cursor:pointer; transition:all 0.2s;">
-            <input type="checkbox" name="wzScopeCheckbox" value="SCOPE_ENDPOINT" onchange="onWizardScopeCheckboxChange()" style="margin-top:4px; width:17px; height:17px; cursor:pointer; accent-color:#2563eb;" />
+          <label id="scopeCard_SCOPE_ENDPOINT" style="display:flex; align-items:flex-start; gap:12px; padding:14px 18px; border-radius:8px; background:var(--bg-card); border:1px solid var(--border-dark); cursor:pointer; transition:all 0.2s;">
+            <input type="checkbox" name="wzScopeCheckbox" value="SCOPE_ENDPOINT" onchange="onWizardScopeCheckboxChange()" style="margin-top:4px; width:17px; height:17px; cursor:pointer; accent-color:var(--info);" />
             <div style="flex:1;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
-                <b style="color:#0f172a; font-size:14px;">Scope C: Phân Hệ Máy Chủ &amp; Thiết Bị Đầu Cuối (Host Identity)</b>
-                <span id="scopeEndSelectedBadge" style="display:none; background:#2563eb; color:#ffffff; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">ĐÃ CHỌN</span>
+                <b style="color:var(--text-main); font-size:14px;">Scope C: Phân Hệ Máy Chủ &amp; Thiết Bị Đầu Cuối (Host Identity)</b>
+                <span id="scopeEndSelectedBadge" style="display:none; background:#f1f5f9; color:#0b0d10; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">ĐÃ CHỌN</span>
               </div>
-              <div style="font-size:12.5px; color:#475569; line-height:1.5;">
+              <div style="font-size:12.5px; color:var(--text-secondary); line-height:1.5;">
                 Dành cho ứng dụng Desktop, Active Directory, máy chủ nội bộ. Trọng tâm: Ransomware, leo thang đặc quyền, đánh cắp mật khẩu (Mimikatz), EDR evasion.
               </div>
             </div>
           </label>
 
           <!-- Scope D: Hardware -->
-          <label id="scopeCard_SCOPE_HARDWARE" style="display:flex; align-items:flex-start; gap:12px; padding:14px 18px; border-radius:8px; background:#ffffff; border:1px solid #cbd5e1; cursor:pointer; transition:all 0.2s;">
-            <input type="checkbox" name="wzScopeCheckbox" value="SCOPE_HARDWARE" onchange="onWizardScopeCheckboxChange()" style="margin-top:4px; width:17px; height:17px; cursor:pointer; accent-color:#2563eb;" />
+          <label id="scopeCard_SCOPE_HARDWARE" style="display:flex; align-items:flex-start; gap:12px; padding:14px 18px; border-radius:8px; background:var(--bg-card); border:1px solid var(--border-dark); cursor:pointer; transition:all 0.2s;">
+            <input type="checkbox" name="wzScopeCheckbox" value="SCOPE_HARDWARE" onchange="onWizardScopeCheckboxChange()" style="margin-top:4px; width:17px; height:17px; cursor:pointer; accent-color:var(--info);" />
             <div style="flex:1;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
-                <b style="color:#0f172a; font-size:14px;">Scope D: Phân Hệ Phần Cứng Nhúng, Firmware &amp; Base Layer</b>
-                <span id="scopeHwSelectedBadge" style="display:none; background:#2563eb; color:#ffffff; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">ĐÃ CHỌN</span>
+                <b style="color:var(--text-main); font-size:14px;">Scope D: Phân Hệ Phần Cứng Nhúng, Firmware &amp; Base Layer</b>
+                <span id="scopeHwSelectedBadge" style="display:none; background:#f1f5f9; color:#0b0d10; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">ĐÃ CHỌN</span>
               </div>
-              <div style="font-size:12.5px; color:#475569; line-height:1.5;">
+              <div style="font-size:12.5px; color:var(--text-secondary); line-height:1.5;">
                 Dành cho thiết bị nhúng, IoT, vi điều khiển, SCADA, BIOS/UEFI. Trọng tâm: Supply chain, lỗ hổng vi mã, can thiệp bộ nhớ phần cứng.
               </div>
             </div>
@@ -1841,10 +1986,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
         </div>
 
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-          <button type="button" class="CleanBtn" style="padding:10px 18px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; border-radius:6px; cursor:pointer;" onclick="wizardGotoStep(2)">
+          <button type="button" class="CleanBtn" style="padding:10px 18px; border:1px solid var(--border-dark); background:var(--bg-card); color:var(--text-secondary); border-radius:6px; cursor:pointer;" onclick="wizardGotoStep(2)">
             &larr; Quay Lại Bước 2
           </button>
-          <button type="button" class="CleanBtn btn-primary" style="padding:12px 28px; font-weight:700; background:#2563eb; color:#ffffff; border:none; border-radius:6px; cursor:pointer; box-shadow:0 4px 14px rgba(37,99,235,0.3);" onclick="wizardGotoStep(4)">
+          <button type="button" class="CleanBtn btn-primary" style="padding:12px 28px; font-weight:700; background:#f1f5f9; color:#0b0d10; border:none; border-radius:6px; cursor:pointer; box-shadow:none;" onclick="wizardGotoStep(4)">
             [ TIẾP TỤC: THIẾT LẬP THỜI GIAN (BƯỚC 4) &rarr; ]
           </button>
         </div>
@@ -1854,22 +1999,22 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <!-- BƯỚC 4: THIẾT LẬP THỜI GIAN (CADENCE & HISTORY)                -->
       <!-- ============================================================== -->
       <div id="wizardCard4" class="WizardCard" style="display:none;">
-        <h3 style="font-size:16px; margin-bottom:8px; color:#0f172a;">Bước 4: Thiết Lập Thời Gian Quét CTI &amp; Mốc Lịch Sử Bài Báo</h3>
-        <p style="color:#64748b; font-size:13px; margin-bottom:16px;">
+        <h3 style="font-size:16px; margin-bottom:8px; color:var(--text-main);">Bước 4: Thiết Lập Thời Gian Quét CTI &amp; Mốc Lịch Sử Bài Báo</h3>
+        <p style="color:var(--text-muted); font-size:13px; margin-bottom:16px;">
           Tác tử AI tự động tính toán tần suất quét ngầm và độ sâu bài báo dựa trên đặc tính của Phân hệ đã chọn ở Bước 3:
         </p>
 
         <!-- 1. Tần suất quét ngầm thích ứng -->
-        <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:16px; margin-bottom:16px;">
-          <div style="font-size:13px; font-weight:700; color:#1e40af; margin-bottom:8px;">
+        <div style="background:var(--info-bg); border:1px solid var(--info-border); border-radius:8px; padding:16px; margin-bottom:16px;">
+          <div style="font-size:13px; font-weight:700; color:#9ecbff; margin-bottom:8px;">
             1. TẦN SUẤT TỰ ĐỘNG QUÉT BÀI BÁO MỚI (BACKGROUND CADENCE)
           </div>
-          <div id="wzCadenceAdviceBox" style="font-size:12.5px; color:#1e3a8a; line-height:1.6; margin-bottom:12px;">
+          <div id="wzCadenceAdviceBox" style="font-size:12.5px; color:#9ecbff; line-height:1.6; margin-bottom:12px;">
             Dự án Web Application đối mặt trực tiếp với Internet công cộng &rarr; Đề xuất tối ưu: <b>Mỗi 6 giờ</b> (Mặc định).
           </div>
           <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
-            <label style="font-size:12.5px; font-weight:600; color:#1e293b;">Chu kỳ quét ngầm:</label>
-            <select id="wzCadenceSelect" class="CleanSelect" style="font-weight:600; padding:6px 14px; font-size:13px; border-color:#93c5fd; background:#ffffff; color:#0f172a;" onchange="onWizardCadenceChange(this.value)">
+            <label style="font-size:12.5px; font-weight:600; color:var(--text-main);">Chu kỳ quét ngầm:</label>
+            <select id="wzCadenceSelect" class="CleanSelect" style="font-weight:600; padding:6px 14px; font-size:13px; border-color:var(--info-border); background:var(--bg-card); color:var(--text-main);" onchange="onWizardCadenceChange(this.value)">
               <option value="120">Mỗi 2 phút (Chế độ Demo / Kiểm thử nhanh)</option>
               <option value="300">Mỗi 5 phút (Kiểm thử tức thời)</option>
               <option value="900">Mỗi 15 phút (Quét PoC Exploit nóng)</option>
@@ -1884,8 +2029,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
         </div>
 
         <!-- 2. Mốc thời gian cào báo quá khứ -->
-        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:16px; margin-bottom:20px;">
-          <div style="font-size:13px; font-weight:700; color:#334155; margin-bottom:8px;">
+        <div style="background:var(--bg-subtle); border:1px solid var(--border-dark); border-radius:8px; padding:16px; margin-bottom:20px;">
+          <div style="font-size:13px; font-weight:700; color:var(--text-secondary); margin-bottom:8px;">
             2. MỐC THỜI GIAN KHO TÌNH BÁO QUÁ KHỨ (HISTORY DEPTH)
           </div>
           <div style="display:flex; gap:18px; align-items:center; flex-wrap:wrap;">
@@ -1905,10 +2050,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
         </div>
 
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-          <button type="button" class="CleanBtn" style="padding:10px 18px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; border-radius:6px; cursor:pointer;" onclick="wizardGotoStep(3)">
+          <button type="button" class="CleanBtn" style="padding:10px 18px; border:1px solid var(--border-dark); background:var(--bg-card); color:var(--text-secondary); border-radius:6px; cursor:pointer;" onclick="wizardGotoStep(3)">
             &larr; Quay Lại Bước 3
           </button>
-          <button type="button" class="CleanBtn btn-primary" style="padding:12px 28px; font-weight:700; background:#2563eb; color:#ffffff; border:none; border-radius:6px; cursor:pointer; box-shadow:0 4px 14px rgba(37,99,235,0.3);" onclick="wizardGotoStep(5)">
+          <button type="button" class="CleanBtn btn-primary" style="padding:12px 28px; font-weight:700; background:#f1f5f9; color:#0b0d10; border:none; border-radius:6px; cursor:pointer; box-shadow:none;" onclick="wizardGotoStep(5)">
             [ TIẾP TỤC: CÀO BÁO &amp; ĐỐI SOÁT (BƯỚC 5) &rarr; ]
           </button>
         </div>
@@ -1917,14 +2062,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <!-- ============================================================== -->
       <!-- BƯỚC 5: GIÁM SÁT CTI & ĐỒNG BỘ SKILL LIVE (BƯỚC CUỐI)          -->
       <!-- ============================================================== -->
-      <div id="wizardCard5" class="WizardCard" style="display:none; padding:16px 20px; background:#f8fafc; border:1px solid var(--border-main); border-left:3px solid var(--primary); border-radius:6px; margin-bottom:16px;">
+      <div id="wizardCard5" class="WizardCard" style="display:none; padding:16px 20px; background:var(--bg-subtle); border:1px solid var(--border-main); border-left:2px solid var(--info); border-radius:6px; margin-bottom:16px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
           <div style="flex:1; min-width:260px;">
-            <div style="font-size:15px; font-weight:700; color:#0f172a; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div style="font-size:15px; font-weight:700; color:var(--text-main); display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
               <span>Bước 5: Giám sát CTI &amp; tự động cập nhật Skill theo từng bài học</span>
-              <span style="font-size:11px; background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:2px 8px; border-radius:4px; font-weight:600;">Tự động đồng bộ live</span>
+              <span style="font-size:11px; background:var(--safe-bg); color:var(--safe); border:1px solid var(--safe-border); padding:2px 8px; border-radius:4px; font-weight:600;">Tự động đồng bộ live</span>
             </div>
-            <div style="font-size:13px; color:#475569; margin-top:4px; line-height:1.5;">
+            <div style="font-size:13px; color:var(--text-secondary); margin-top:4px; line-height:1.5;">
               Hệ thống tự động quét CTI theo chu kỳ đã chọn, phân tích từng bài trong hàng đợi và tự động cập nhật SKILL.md trực tiếp vào thư mục dự án sau mỗi bài học xong. Bạn chỉ cần để chạy nền.
             </div>
           </div>
@@ -1935,10 +2080,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <button type="button" class="CleanBtn btn-primary" id="btnLiveStartScan" onclick="startLiveServerCrawlStep5()">
               Quét lại &amp; chạy hàng đợi
             </button>
-            <button type="button" class="CleanBtn" style="border-color:#86efac; color:#15803d; background:#f0fdf4;" onclick="finishWizardAndOpenLiveMonitoring()">
+            <button type="button" class="CleanBtn" style="border-color:var(--safe-border); color:var(--safe); background:var(--safe-bg);" onclick="finishWizardAndOpenLiveMonitoring()">
               Ẩn khung Wizard (Mở toàn màn hình)
             </button>
-            <button type="button" class="CleanBtn" style="border-color:#fca5a5; color:#b91c1c;" onclick="resetProjectDefense()">
+            <button type="button" class="CleanBtn" style="border-color:var(--danger-border); color:var(--danger);" onclick="resetProjectDefense()">
               Quét lại dự án từ đầu
             </button>
           </div>
@@ -2130,13 +2275,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
         </table>
       </div>
 
-      <div id="historyArticleViewerBox" style="margin-top:14px; border:1px solid var(--border-main); border-radius:8px; background:#ffffff; overflow:hidden;">
-        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; background:#f8fafc; border-bottom:1px solid var(--border-main); flex-wrap:wrap; gap:8px;">
+      <div id="historyArticleViewerBox" style="margin-top:14px; border:1px solid var(--border-main); border-radius:8px; background:var(--bg-card); overflow:hidden;">
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; background:var(--bg-subtle); border-bottom:1px solid var(--border-main); flex-wrap:wrap; gap:8px;">
           <b style="font-size:12.5px; color:var(--text-main);">VĂN BẢN BÀI BÁO ĐÃ XỬ LÝ &amp; HIGHLIGHT CHỈ SỐ (IP / DOMAIN / CVE / HASH)</b>
           <div style="display:flex; gap:10px; font-size:11.5px; font-weight:700;">
-            <span style="color:#b91c1c;">[Độc hại IP1/C2]</span>
-            <span style="color:#15803d;">[An toàn IP2]</span>
-            <span style="color:#b45309;">[Lỗ hổng CVE]</span>
+            <span style="color:var(--danger);">[Độc hại IP1/C2]</span>
+            <span style="color:var(--safe);">[An toàn IP2]</span>
+            <span style="color:var(--amber);">[Lỗ hổng CVE]</span>
           </div>
         </div>
         <div id="historyHighlightedArticleView" style="padding:14px 16px; max-height:480px; overflow-y:auto; font-size:13px; line-height:1.65;">
@@ -2168,7 +2313,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         </div>
       </div>
 
-      <div class="BoxLegend" style="margin-bottom:12px;">2. HỢP NHẤT ĐA NGUỒN 5 LỚP (ALIENVAULT OTX • ABUSE.CH/VT • ABUSEIPDB/GREYNOISE • SHODAN)</div>
+      <div class="BoxLegend" style="margin-bottom:12px;">3. Hợp nhất điểm IOC đa nguồn (OTX · Abuse.ch/VT · AbuseIPDB/GreyNoise · Shodan)</div>
 
       <div class="AiBriefGrid">
         <div>
@@ -2193,17 +2338,17 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <span style="font-size:12px; color:var(--text-muted);" id="scoreTableNote">Hiển thị các chỉ số nguy hại đã đối chiếu qua 5 nguồn.</span>
       </div>
 
-      <div class="TableWrap" style="max-height:480px; overflow-y:auto;">
-        <table>
+      <div class="TableWrap" style="max-height:480px; overflow:auto;">
+        <table class="ScoreTable">
           <thead>
             <tr>
-              <th style="min-width:240px;">CHỈ SỐ IOC</th>
+              <th style="min-width:165px; max-width:220px;">CHỈ SỐ IOC</th>
               <th>VAI TRÒ</th>
-              <th>ALIENVAULT OTX</th>
-              <th>ABUSE.CH / VT</th>
-              <th>ABUSEIPDB / GN</th>
-              <th>SHODAN (PORT/CVE)</th>
-              <th>ĐIỂM FUSION</th>
+              <th>OTX</th>
+              <th>ABUSE / VT</th>
+              <th>ABUSEIPDB</th>
+              <th>SHODAN</th>
+              <th>FUSION</th>
               <th>PHÁN QUYẾT</th>
               <th>ĐỐI CHIẾU</th>
             </tr>
@@ -2219,7 +2364,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <section class="CyberBox" id="sec-defense">
       <div class="BoxLegend" style="margin-bottom:12px;">4. Kho gói kỹ năng tác tử phòng thủ (Agentic Skills)</div>
 
-      <div style="background:#ffffff; border:1px solid var(--border-main); border-left:3px solid #16a34a; border-radius:6px; padding:12px 16px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div style="background:var(--bg-card); border:1px solid var(--border-main); border-left:2px solid var(--safe); border-radius:6px; padding:12px 16px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
         <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
           <div>
             <div style="font-size:13.5px; color:var(--text-main); font-weight:600;">
@@ -2241,15 +2386,15 @@ HTML_PAGE = r"""<!DOCTYPE html>
       </div>
 
       <!-- 3 TAB CHÍNH CẤP 1 - THIẾT KẾ GRID KHÔNG BAO GIỜ BỊ RỚT DÒNG -->
-      <div style="display:grid; grid-template-columns: 1fr 1fr 1.2fr; gap:8px; margin-bottom:12px;">
-        <button id="mainTabBtn_skill" class="CleanBtn MasterTabBtn active" onclick="switchMasterTab('tabSkillMaster', this)" style="padding:10px 14px; font-size:12.5px; font-weight:700; color:#0969da; border-color:#0969da; background:var(--primary-subtle); text-align:center;">
-          BỘ KỸ NĂNG TÁC TỬ (SKILL.md)
+      <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-bottom:12px;">
+        <button id="mainTabBtn_skill" class="CleanBtn MasterTabBtn active" onclick="switchMasterTab('tabSkillMaster', this)" style="min-width:0; white-space:normal; line-height:1.3; padding:10px 10px; font-size:12px; font-weight:600; color:var(--info); border-color:var(--info); background:var(--primary-subtle); text-align:center;">
+          Bộ kỹ năng (SKILL.md)
         </button>
-        <button id="mainTabBtn_audit" class="CleanBtn MasterTabBtn" onclick="switchMasterTab('tabAuditMaster', this)" style="padding:10px 14px; font-size:12.5px; font-weight:700; color:#1a7f37; border-color:var(--border-main); background:#ffffff; text-align:center;">
-          [OK] THẨM ĐỊNH TIN CẬY &amp; xAI (TRUST AUDIT)
+        <button id="mainTabBtn_audit" class="CleanBtn MasterTabBtn" onclick="switchMasterTab('tabAuditMaster', this)" style="min-width:0; white-space:normal; line-height:1.3; padding:10px 10px; font-size:12px; font-weight:600; color:var(--safe); border-color:var(--border-main); background:var(--bg-card); text-align:center;">
+          Thẩm định tin cậy xAI
         </button>
-        <button id="mainTabBtn_engines" class="CleanBtn MasterTabBtn" onclick="switchMasterTab('tabEnginesMaster', this)" style="padding:10px 14px; font-size:12.5px; font-weight:700; color:var(--text-main); border-color:var(--border-main); background:#ffffff; text-align:center;">
-          SUY LUẬN NGỮ CẢNH &amp; KIỂM CHỨNG SKILL (PROBES)
+        <button id="mainTabBtn_engines" class="CleanBtn MasterTabBtn" onclick="switchMasterTab('tabEnginesMaster', this)" style="min-width:0; white-space:normal; line-height:1.3; padding:10px 10px; font-size:12px; font-weight:600; color:var(--text-main); border-color:var(--border-main); background:var(--bg-card); text-align:center;">
+          Suy luận &amp; kiểm chứng (Probes)
         </button>
       </div>
 
@@ -2257,7 +2402,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <div id="tabSkillMaster" class="MasterTabPanel" style="display:block;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:12px 14px; margin-bottom:10px; border:1px solid var(--border-main); border-radius:6px; background:var(--bg-subtle);">
           <div>
-            <span style="font-size:12px; font-weight:700; color:var(--primary); background:var(--primary-subtle); padding:3px 8px; border-radius:4px; border:1px solid #bfdbfe;">
+            <span style="font-size:12px; font-weight:700; color:var(--primary); background:var(--primary-subtle); padding:3px 8px; border-radius:4px; border:1px solid var(--info-border);">
               ĐÓNG GÓI CHUẨN AGENT DEFENSE SKILL (RFC / OPEN AGENT PROTOCOL)
             </span>
             <span style="font-size:12px; color:var(--text-muted); margin-left:8px;">
@@ -2269,14 +2414,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <button class="CleanBtn btn-primary" onclick="downloadSkillMdFile()">Tải Về Tệp SKILL.md</button>
           </div>
         </div>
-        <pre id="outSkillMd" style="max-height:650px; overflow-y:auto; font-family:'JetBrains Mono',monospace; font-size:12px; line-height:1.45; background:#f6f8fa; color:#24292f; padding:14px; border:1px solid #d0d7de; border-radius:6px;">Đang biên dịch Bộ Kỹ Năng Tác Tử Phòng Thủ...</pre>
+        <pre id="outSkillMd" style="max-height:650px; overflow-y:auto; font-family:'JetBrains Mono',monospace; font-size:12px; line-height:1.45; background:var(--bg-page); color:var(--text-main); padding:14px; border:1px solid var(--border-main); border-radius:6px;">Đang biên dịch Bộ Kỹ Năng Tác Tử Phòng Thủ...</pre>
       </div>
 
       <!-- MASTER TAB 2: THẨM ĐỊNH TIN CẬY & xAI (HỢP NHẤT TOÀN DIỆN) -->
       <div id="tabAuditMaster" class="MasterTabPanel" style="display:none;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:12px 14px; margin-bottom:12px; border:1px solid var(--border-main); border-radius:6px; background:var(--bg-subtle);">
           <div>
-            <span style="font-size:12px; font-weight:700; color:#1a7f37; background:#dafbe1; padding:3px 8px; border-radius:4px; border:1px solid #aceebb;">
+            <span style="font-size:12px; font-weight:700; color:var(--safe); background:var(--safe-bg); padding:3px 8px; border-radius:4px; border:1px solid var(--safe-border);">
               KHUNG KIỂM TOÁN ĐỘ TIN CẬY TOÁN HỌC &amp; VẾT GIẢI TRÌNH MINH BẠCH xAI
             </span>
             <span style="font-size:12px; color:var(--text-muted); margin-left:8px;">
@@ -2287,7 +2432,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <button class="CleanBtn" onclick="recalculateTrustScore()">Tái Kiểm Thẩm Định</button>
           </div>
         </div>
-        <div id="outUnifiedAudit" style="max-height:680px; overflow-y:auto; font-size:13px; line-height:1.6; color:#24292f;">
+        <div id="outUnifiedAudit" style="max-height:680px; overflow-y:auto; font-size:13px; line-height:1.6; color:var(--text-main);">
           <div id="outTrustAudit">Đang nạp hồ sơ kiểm toán độ tin cậy toán học...</div>
           <div id="outXAI" style="margin-top:20px;">Đang nạp vết giải trình minh bạch xAI...</div>
         </div>
@@ -2326,7 +2471,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
               <span style="font-size:11.5px; font-weight:700; padding:3px 8px; background:var(--safe-bg); color:var(--safe); border:1px solid var(--safe-border); border-radius:4px;">
                 SANDBOX KIỂM CHỨNG SKILL LIVE: CỔNG 8766
               </span>
-              <span style="font-size:11.5px; font-weight:700; padding:3px 8px; background:var(--primary-subtle); color:var(--primary); border:1px solid #bfdbfe; border-radius:4px;">
+              <span style="font-size:11.5px; font-weight:700; padding:3px 8px; background:var(--primary-subtle); color:var(--primary); border:1px solid var(--info-border); border-radius:4px;">
                 <span id="lblCorpusStats1">KHO TRI THỨC PHÂN HỆ: 0 BÀI BÁO &amp; 0 IOCs</span>
               </span>
             </div>
@@ -2356,7 +2501,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
             </div>
           </div>
 
-          <pre id="wafLiveConsole" style="background:#0a0a0a; color:#33ff00; padding:12px; border-radius:4px; font-family:'JetBrains Mono',monospace; font-size:12px; max-height:220px; overflow-y:auto; white-space:pre-wrap; margin-bottom:12px;">[WAF PROXY READY] Sẵn sàng nhận gói tin kiểm thử trên cổng 8766. Nhấn một trong các nút kiểm thử phía trên để kích hoạt mô phỏng tấn công thời gian thực.</pre>
+          <pre id="wafLiveConsole" style="background:#090b0f; color:#4cc38a; padding:12px; border-radius:4px; font-family:'JetBrains Mono',monospace; font-size:12px; max-height:220px; overflow-y:auto; white-space:pre-wrap; margin-bottom:12px;">[WAF PROXY READY] Sẵn sàng nhận gói tin kiểm thử trên cổng 8766. Nhấn một trong các nút kiểm thử phía trên để kích hoạt mô phỏng tấn công thời gian thực.</pre>
 
           <!-- BẢNG NHẬT KÝ ĐÁNH CHẶN GẦN ĐÂY -->
           <div style="font-size:12px; font-weight:700; color:var(--text-muted); margin-bottom:6px; text-transform:uppercase;">
@@ -2389,29 +2534,29 @@ HTML_PAGE = r"""<!DOCTYPE html>
           </p>
 
           <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; margin-bottom:14px;">
-            <div style="background:#ffffff; border:1px solid var(--border-main); border-radius:6px; padding:10px; text-align:center;">
+            <div style="background:var(--bg-card); border:1px solid var(--border-main); border-radius:6px; padding:10px; text-align:center;">
               <div style="font-size:11px; font-weight:700; color:var(--text-muted);">NĂM 2024</div>
               <div style="font-size:22px; font-weight:700; color:var(--primary);" id="statYear2024">0</div>
               <div style="font-size:11px; color:var(--text-muted);">Ivanti, Palo Alto, XZ-Utils, ScreenConnect</div>
             </div>
-            <div style="background:#ffffff; border:1px solid var(--border-main); border-radius:6px; padding:10px; text-align:center;">
+            <div style="background:var(--bg-card); border:1px solid var(--border-main); border-radius:6px; padding:10px; text-align:center;">
               <div style="font-size:11px; font-weight:700; color:var(--text-muted);">NĂM 2025</div>
               <div style="font-size:22px; font-weight:700; color:var(--primary);" id="statYear2025">0</div>
               <div style="font-size:11px; color:var(--text-muted);">CitrixBleed v2, ActiveMQ, AI Injection</div>
             </div>
-            <div style="background:#ffffff; border:1px solid var(--border-main); border-radius:6px; padding:10px; text-align:center;">
+            <div style="background:var(--bg-card); border:1px solid var(--border-main); border-radius:6px; padding:10px; text-align:center;">
               <div style="font-size:11px; font-weight:700; color:var(--text-muted);">NĂM 2026</div>
               <div style="font-size:22px; font-weight:700; color:var(--primary);" id="statYear2026">0</div>
               <div style="font-size:11px; color:var(--text-muted);">CISA KEV Catalog, APTs &amp; Zero-Days</div>
             </div>
-            <div style="background:#ffffff; border:1px solid #bfdbfe; border-radius:6px; padding:10px; text-align:center;">
+            <div style="background:var(--bg-card); border:1px solid var(--info-border); border-radius:6px; padding:10px; text-align:center;">
               <div style="font-size:11px; font-weight:700; color:var(--primary);">TỔNG CỘNG 3 NĂM</div>
               <div style="font-size:22px; font-weight:700; color:var(--primary);" id="statYearTotal">0</div>
               <div style="font-size:11px; color:var(--text-muted);">Hồ sơ CTI &amp; CVE toàn diện</div>
             </div>
           </div>
 
-          <div style="background:#ffffff; border:1px solid var(--border-main); border-radius:6px; padding:12px; font-size:12.5px; line-height:1.6;">
+          <div style="background:var(--bg-card); border:1px solid var(--border-main); border-radius:6px; padding:12px; font-size:12.5px; line-height:1.6;">
             <b style="color:var(--text-main);">LUẬN ĐIỂM BẢO VỆ ĐỒ ÁN VỀ BỘ KỸ NĂNG TÁC TỬ (AGENTIC SKILLS OVER STATIC RULES):</b><br/>
             1. <b>Chuyển dịch từ sinh luật tĩnh (Rules) sang Kỹ năng Tác tử tự hành (Agentic Skills):</b> Thay vì sinh ra các dòng rule tĩnh rời rạc khó đồng bộ và dễ xung đột, hệ thống đóng gói tri thức CTI thành các gói Kỹ Năng Tác Tử hoàn chỉnh (bao gồm quy trình SOP, kịch bản probe kiểm chứng, và các cặp mã refactor đa ngôn ngữ).<br/>
             2. <b>Tác tử tự động kiểm chứng True Positive &amp; Zero False Positive:</b> Tác tử sử dụng kịch bản kiểm thử (<code>scripts/verify_exploit.py</code>) để tự động bắn gói tin mô phỏng và thẩm định tính khả thi trên hệ thống thực tế trước khi đề xuất vá mã nguồn.<br/>
@@ -2419,16 +2564,61 @@ HTML_PAGE = r"""<!DOCTYPE html>
           </div>
         </div>
       </div>
-      </div>
 
-        
 </section>
 
-    
-
+      </main>
+    </div>
   </div>
 
   <script>
+    function safeHref(u) {
+      const s = String(u ?? '').trim();
+      return /^https?:\/\//i.test(s) ? escapeHtml(s) : '#';
+    }
+    function escapeHtml(s) {
+      return String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    async function refreshKpiSummary() {
+      try {
+        const res = await fetch('/api/system/kpi-summary');
+        if (!res.ok) return;
+        const k = await res.json();
+        const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+        setText('kpiTotalArticles', String(k.total_articles ?? 0));
+        setText('kpiCompletedSub', `Đã học: ${k.completed_articles ?? 0} bài`);
+        setText('kpiAiRules', String(k.ai_synthesized_rules ?? 0));
+        setText('kpiMaliciousIocs', String(k.malicious_iocs ?? 0));
+        setText('kpiTotalIocsSub', `Tổng kho: ${k.total_iocs ?? 0} IOC`);
+        setText('kpiPendingArticles', String(k.pending_articles ?? 0));
+        setText('kpiQueueStateSub', (k.processing_articles > 0) ? `Đang chạy: ${k.processing_articles} bài` : 'Theo dõi nền');
+        setText('kpiTrustScore', k.trust_score !== null && k.trust_score !== undefined ? `${Number(k.trust_score).toFixed(1)}/100` : '--');
+        if (k.hostname) setText('kpiHostLabel', k.hostname);
+
+        const tools = k.tools || {};
+        const setTool = (dotId, stId, ok, readyTxt, offTxt, warnMode) => {
+          const d = document.getElementById(dotId);
+          const s = document.getElementById(stId);
+          if (d) d.className = 'ToolDot ' + (ok ? 'ready' : (warnMode ? 'warn' : 'off'));
+          if (s) {
+            s.textContent = ok ? readyTxt : offTxt;
+            s.className = 'ToolState ' + (ok ? 'ready' : (warnMode ? 'warn' : ''));
+          }
+        };
+        setTool('dotToolOllama', 'stToolOllama', !!tools.ollama, 'Ready', 'Offline', true);
+        setTool('dotToolWaf', 'stToolWaf', !!tools.waf_proxy, ':8766', 'Offline', true);
+        setTool('dotToolSqlite', 'stToolSqlite', !!tools.sqlite_db, 'Ready', 'Empty', true);
+        setTool('dotToolFail', 'stToolFail', !!tools.fail_closed, 'Active', 'Off', false);
+        setTool('dotToolSkill', 'stToolSkill', !!tools.skill_sync, 'Live', 'Pending', true);
+        setTool('dotToolBench', 'stToolBench', !!tools.benchmark, ':8780', 'Optional', true);
+      } catch (e) {}
+    }
     let articles = [];
     let allHistoryArticles = [];
     let historySortMode = "RECENT_DONE";
@@ -2480,9 +2670,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
       });
       if (resolvedBtn && resolvedBtn.tagName === 'BUTTON') {
         resolvedBtn.classList.add('active');
-        resolvedBtn.style.background = '#2563eb';
-        resolvedBtn.style.color = '#ffffff';
-        resolvedBtn.style.borderColor = '#1d4ed8';
+        resolvedBtn.style.background = '';
+        resolvedBtn.style.color = '';
+        resolvedBtn.style.borderColor = '';
       }
 
       const wiz = document.getElementById('sec-wizard');
@@ -2599,14 +2789,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
       if (feedDot) feedDot.className = 'AgentLedDot state-' + validState;
       if (feedBar) {
         if (validState === 'processing') {
-          feedBar.style.background = '#f0f9ff';
-          feedBar.style.borderColor = '#7dd3fc';
+          feedBar.style.background = 'var(--info-bg)';
+          feedBar.style.borderColor = 'var(--info-border)';
         } else if (validState === 'offline') {
-          feedBar.style.background = '#fef2f2';
-          feedBar.style.borderColor = '#fca5a5';
+          feedBar.style.background = 'var(--danger-bg)';
+          feedBar.style.borderColor = 'var(--danger-border)';
         } else {
-          feedBar.style.background = '#f0fdf4';
-          feedBar.style.borderColor = '#86efac';
+          feedBar.style.background = 'var(--safe-bg)';
+          feedBar.style.borderColor = 'var(--safe-border)';
         }
       }
       if (feedTitle) {
@@ -2617,18 +2807,21 @@ HTML_PAGE = r"""<!DOCTYPE html>
             ? 'TÁC TỬ AI ĐANG SUY LUẬN (GPU INFERENCE)'
             : ((validState === 'offline') ? 'TÁC TỬ AI OFFLINE / KHÔNG KẾT NỐI ĐƯỢC' : 'TÁC TỬ AI ĐANG HOẠT ĐỘNG (ALIVE & READY)');
         }
-        feedTitle.style.color = (validState === 'processing') ? '#0369a1' : ((validState === 'offline') ? '#b91c1c' : '#15803d');
+        feedTitle.style.color = (validState === 'processing') ? 'var(--info)' : ((validState === 'offline') ? 'var(--danger)' : 'var(--safe)');
       }
       if (feedBadge) {
         if (validState === 'processing') {
-          feedBadge.style.background = '#0284c7';
-          feedBadge.textContent = 'ĐÈN LAM: ĐANG TÍNH TOÁN';
+          feedBadge.style.background = 'var(--info-bg)';
+          feedBadge.style.color = 'var(--info)';
+          feedBadge.textContent = 'ĐANG XỬ LÝ';
         } else if (validState === 'offline') {
-          feedBadge.style.background = '#ef4444';
-          feedBadge.textContent = 'ĐÈN ĐỎ: MẤT KẾT NỐI';
+          feedBadge.style.background = 'var(--danger-bg)';
+          feedBadge.style.color = 'var(--danger)';
+          feedBadge.textContent = 'OFFLINE';
         } else {
-          feedBadge.style.background = '#15803d';
-          feedBadge.textContent = 'ĐÈN XANH: SỐNG';
+          feedBadge.style.background = 'var(--safe-bg)';
+          feedBadge.style.color = 'var(--safe)';
+          feedBadge.textContent = 'SẴN SÀNG';
         }
       }
       if (feedTask) {
@@ -2637,9 +2830,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
         } else {
           feedTask.textContent = (validState === 'processing') ? 'ĐANG SUY LUẬN GPU...' : ((validState === 'offline') ? 'OFFLINE' : 'IDLE / CHỜ LỆNH');
         }
-        feedTask.style.color = (validState === 'processing') ? '#0369a1' : ((validState === 'offline') ? '#b91c1c' : '#15803d');
-        feedTask.style.background = (validState === 'processing') ? '#e0f2fe' : ((validState === 'offline') ? '#fee2e2' : '#dcfce7');
-        feedTask.style.borderColor = (validState === 'processing') ? '#7dd3fc' : ((validState === 'offline') ? '#fca5a5' : '#86efac');
+        feedTask.style.color = (validState === 'processing') ? 'var(--info)' : ((validState === 'offline') ? 'var(--danger)' : 'var(--safe)');
+        feedTask.style.background = (validState === 'processing') ? 'var(--info-bg)' : ((validState === 'offline') ? 'var(--danger-bg)' : 'var(--safe-bg)');
+        feedTask.style.borderColor = (validState === 'processing') ? 'var(--info-border)' : ((validState === 'offline') ? 'var(--danger-border)' : 'var(--safe-border)');
       }
 
       // 5. Update active model & hardware labels in Feed Header and Step 2
@@ -2809,10 +3002,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
       const safeUser = msg.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       const pendingId = 'pending-' + Date.now();
       logBox.innerHTML += `
-        <div style="padding:10px 14px; border:1px solid var(--border-main); background:#ffffff; border-radius:6px; align-self:flex-end; max-width:88%; box-shadow:0 1px 2px rgba(0,0,0,0.04);">
+        <div style="padding:10px 14px; border:1px solid var(--border-main); background:var(--bg-card); border-radius:6px; align-self:flex-end; max-width:88%; box-shadow:0 1px 2px rgba(0,0,0,0.04);">
           <b style="color:var(--text-main);">Người dùng:</b><br/>${safeUser}
         </div>
-        <div id="${pendingId}" style="padding:10px 14px; border-left:3px solid var(--primary); background:var(--bg-subtle); border-radius:0 6px 6px 0; border:1px solid var(--border-main); color:var(--text-muted); font-size:12.5px;">
+        <div id="${pendingId}" style="padding:10px 14px; border-left:2px solid var(--info); background:var(--bg-subtle); border-radius:0 6px 6px 0; border:1px solid var(--border-main); color:var(--text-muted); font-size:12.5px;">
           <b style="color:var(--primary);">OpenClaw AI Agent (${selectedModel}):</b><br/>
           Đang kích hoạt Tool-calling và suy luận trên ${detectedSystemHardware ? detectedSystemHardware.gpu_name : 'phần cứng cục bộ'}...
         </div>
@@ -2842,7 +3035,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
           ? `<div class="mono" style="font-size:11.5px; color:var(--primary); margin-bottom:8px; padding-bottom:8px; border-bottom:1px dashed var(--border-main); line-height:1.5;">${data.tool_summary.replace(/\n/g, '<br/>')}</div>`
           : '';
         logBox.innerHTML += `
-          <div style="padding:12px 16px; border-left:3px solid var(--primary); background:#ffffff; border-radius:0 6px 6px 0; border:1px solid var(--border-main); border-left:3px solid var(--primary); box-shadow:0 1px 2px rgba(0,0,0,0.02);">
+          <div style="padding:12px 16px; border-left:2px solid var(--info); background:var(--bg-card); border-radius:0 6px 6px 0; border:1px solid var(--border-main); border-left:2px solid var(--info); box-shadow:0 1px 2px rgba(0,0,0,0.02);">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
               <b style="color:var(--primary); font-size:13px;">OpenClaw AI Agent:</b>
               <span class="mono" style="font-size:11px; color:var(--text-muted); background:var(--bg-subtle); padding:2px 6px; border-radius:4px; border:1px solid var(--border-main);">${data.model_used}</span>
@@ -2858,7 +3051,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         let errMsg = e.name === 'AbortError'
           ? "Thời gian xử lý của mô hình vượt quá 40s. Đề xuất: Chọn model 'Qwen 2.5 1.5B Turbo' trên thanh menu để nhận phản hồi siêu tốc dưới 2 giây."
           : "Không thể kết nối đến máy chủ API: " + e;
-        logBox.innerHTML += `<div style="color:var(--danger); padding:10px 14px; background:var(--danger-bg); border-radius:6px; font-size:12.5px; border:1px solid #fca5a5;">${errMsg}</div>`;
+        logBox.innerHTML += `<div style="color:var(--danger); padding:10px 14px; background:var(--danger-bg); border-radius:6px; font-size:12.5px; border:1px solid var(--danger-border);">${errMsg}</div>`;
       } finally {
         btn.disabled = false;
         btn.textContent = "Gửi Câu Hỏi";
@@ -3569,11 +3762,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
       if (matchInfo.matchLevel === 'EXACT_VERSION') {
         const parts = (matchInfo.exactMatches || []).map(m => m.project_version ? `${m.tech} ${m.project_version}` : m.tech);
         const labelText = parts.length > 0 ? parts.join(', ') : (matchInfo.matchedTechs || []).join(', ');
-        return `<span style="display:inline-block; background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; font-weight:600; font-size:11px; padding:2px 8px; border-radius:4px;">Trùng phiên bản: ${labelText}</span>`;
+        return `<span style="display:inline-block; background:var(--danger-bg); color:var(--danger); border:1px solid var(--danger-border); font-weight:600; font-size:11px; padding:2px 8px; border-radius:4px;">Trùng phiên bản: ${escapeHtml(labelText)}</span>`;
       }
       const parts = (matchInfo.stackMatches || []).map(m => m.project_version ? `${m.tech} (dự án dùng ${m.project_version} — chưa khớp phiên bản)` : m.tech);
       const labelText = parts.length > 0 ? parts.join(', ') : (matchInfo.matchedTechs || []).join(', ');
-      return `<span style="display:inline-block; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; font-weight:600; font-size:11px; padding:2px 8px; border-radius:4px;">Liên quan stack: ${labelText}</span>`;
+      return `<span style="display:inline-block; background:var(--amber-bg); color:var(--amber); border:1px solid var(--amber-border); font-weight:600; font-size:11px; padding:2px 8px; border-radius:4px;">Liên quan stack: ${escapeHtml(labelText)}</span>`;
     }
 
     function renderHistoryManager() {
@@ -3719,22 +3912,22 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
         const c = art.ioc_counts || {};
         const chips = [];
-        (c.sample_shas || []).forEach(sh => chips.push(`<span class="IocChip hash">SHA: ${sh.slice(0, 8)}...</span>`));
+        (c.sample_shas || []).forEach(sh => chips.push(`<span class="IocChip hash">SHA: ${escapeHtml(String(sh || '').slice(0, 8))}...</span>`));
         (c.sample_ips || []).forEach(ip => {
           const clean = (ip || '').replace(/\[\.\]/g, '.').replace(/\(\.\)/g, '.').trim();
           if (clean.startsWith('127.') || clean.startsWith('0.') || clean.startsWith('169.254.') || clean === '255.255.255.255') {
             return;
           }
           if (clean.startsWith('10.') || clean.startsWith('192.168.') || /^172\.(1[6-9]|2\d|3[0-1])\./.test(clean)) {
-            chips.push(`<span class="IocChip ip-internal" title="Địa chỉ IP nội bộ mạng LAN (RFC1918)">LAN: ${ip}</span>`);
+            chips.push(`<span class="IocChip ip-internal" title="Địa chỉ IP nội bộ mạng LAN (RFC1918)">LAN: ${escapeHtml(ip)}</span>`);
           } else if (['8.8.8.8', '8.8.4.4', '1.1.1.1', '1.0.0.1'].includes(clean)) {
-            chips.push(`<span class="IocChip ip-safe" title="Public DNS an toàn">DNS: ${ip}</span>`);
+            chips.push(`<span class="IocChip ip-safe" title="Public DNS an toàn">DNS: ${escapeHtml(ip)}</span>`);
           } else {
-            chips.push(`<span class="IocChip ip" title="C2 / IP ngoại mạng">IP: ${ip}</span>`);
+            chips.push(`<span class="IocChip ip" title="C2 / IP ngoại mạng">IP: ${escapeHtml(ip)}</span>`);
           }
         });
-        (c.sample_cves || []).forEach(cv => chips.push(`<span class="IocChip cve">${cv}</span>`));
-        (c.sample_domains || []).forEach(dm => chips.push(`<span class="IocChip dom">${dm}</span>`));
+        (c.sample_cves || []).forEach(cv => chips.push(`<span class="IocChip cve">${escapeHtml(cv)}</span>`));
+        (c.sample_domains || []).forEach(dm => chips.push(`<span class="IocChip dom">${escapeHtml(dm)}</span>`));
 
         const summaryCounts = [];
         if (c.ips > 0) summaryCounts.push(`<b>${c.ips}</b> IP`);
@@ -3745,12 +3938,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
         let iocCellHtml = '';
         if (isDone) {
           iocCellHtml = summaryCounts.length > 0
-            ? `<div style="font-size:11.5px; margin-bottom:4px; color:#15803d; font-weight:700;">Đã xác thực OSINT: ${summaryCounts.join(' &bull; ')}</div><div>${chips.slice(0, 4).join('')}</div>`
+            ? `<div style="font-size:11.5px; margin-bottom:4px; color:var(--safe); font-weight:700;">Đã xác thực OSINT: ${summaryCounts.join(' &bull; ')}</div><div>${chips.slice(0, 4).join('')}</div>`
             : `<span style="color:var(--text-muted); font-size:12px;">Báo cáo ngữ cảnh chung</span>`;
         } else if (art.status === 'processing') {
-          iocCellHtml = `<div style="font-size:12px; color:#1d4ed8; font-weight:600;">Đang bóc tách &amp; tra cứu 5 nguồn...</div>`;
+          iocCellHtml = `<div style="font-size:12px; color:var(--info); font-weight:600;">Đang bóc tách &amp; tra cứu 5 nguồn...</div>`;
         } else {
-          iocCellHtml = `<div style="font-size:12px; color:#94a3b8; font-style:italic;">Chưa phân tích (Bấm [Chạy AI] để bóc tách)</div>`;
+          iocCellHtml = `<div style="font-size:12px; color:var(--text-muted); font-style:italic;">Chưa phân tích (Bấm [Chạy AI] để bóc tách)</div>`;
         }
 
         const safeTitle = (art.title || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -3761,10 +3954,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
         const matchBadgeStr = formatStackMatchBadgeHtml(stackMatch);
         const matchBadgeHtml = matchBadgeStr ? `<div style="margin-top:4px;">${matchBadgeStr}</div>` : '';
         const rowStyle = isExactVerMatch
-          ? 'background:#fef2f2; box-shadow:inset 3px 0 0 #dc2626;'
-          : (isStackOnlyMatch ? 'background:#fffbeb; box-shadow:inset 3px 0 0 #d97706;' : '');
-        const idxColor = isExactVerMatch ? '#dc2626' : (isStackOnlyMatch ? '#b45309' : 'var(--primary)');
-        const titleColor = isExactVerMatch ? '#991b1b' : (isStackOnlyMatch ? '#92400e' : 'var(--text-main)');
+          ? 'background:var(--danger-bg); box-shadow:inset 3px 0 0 var(--danger);'
+          : (isStackOnlyMatch ? 'background:var(--amber-bg); box-shadow:inset 3px 0 0 var(--amber);' : '');
+        const idxColor = isExactVerMatch ? 'var(--danger)' : (isStackOnlyMatch ? 'var(--amber)' : 'var(--primary)');
+        const titleColor = isExactVerMatch ? 'var(--danger)' : (isStackOnlyMatch ? 'var(--amber)' : 'var(--text-main)');
 
         return `
           <tr style="${rowStyle}">
@@ -3784,8 +3977,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
               ${statusBadge}
             </td>
             <td>
-              <div style="font-weight:600; color:var(--text-main); margin-bottom:4px;">${art.source}</div>
-              <a class="BtnMiniProof" href="${art.url}" target="_blank">Báo gốc &nearr;</a>
+              <div style="font-weight:600; color:var(--text-main); margin-bottom:4px;">${escapeHtml(art.source)}</div>
+              <a class="BtnMiniProof" href="${safeHref(art.url)}" target="_blank" rel="noopener noreferrer">Báo gốc &nearr;</a>
             </td>
             <td>
               <div style="font-weight:600; color:${titleColor}; cursor:pointer; line-height:1.4;" onclick="viewArticleById('${art.article_id}', false)" title="Nhấn để đọc văn bản nguyên bản">
@@ -3793,7 +3986,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
               </div>
               ${matchBadgeHtml}
               <div style="font-size:11.5px; color:var(--text-muted); margin-top:3px;">
-                Độ dài: ${charLen} ký tự &bull; Mã: <span class="mono">${art.article_id}</span>
+                Độ dài: ${charLen} ký tự &bull; Mã: <span class="mono">${escapeHtml(art.article_id)}</span>
               </div>
             </td>
             <td>${iocCellHtml}</td>
@@ -3862,7 +4055,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         const imgMatch = p.trim().match(/^\[IMAGE:\s*(https?:\/\/[^\]]+)\]$/i);
         if (imgMatch) {
           const safeImgUrl = imgMatch[1].replace(/"/g, '&quot;');
-          return `<div style="margin:10px 0; text-align:center;"><img src="${safeImgUrl}" alt="Hình ảnh minh họa bài báo" loading="lazy" referrerpolicy="no-referrer" style="max-width:100%; max-height:420px; border-radius:6px; border:1px solid #e2e8f0; object-fit:contain;" onerror="this.parentElement.style.display='none';" /></div>`;
+          return `<div style="margin:10px 0; text-align:center;"><img src="${safeImgUrl}" alt="Hình ảnh minh họa bài báo" loading="lazy" referrerpolicy="no-referrer" style="max-width:100%; max-height:420px; border-radius:6px; border:1px solid var(--border-main); object-fit:contain;" onerror="this.parentElement.style.display='none';" /></div>`;
         }
         let safeP = p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         let hasValidIp = false;
@@ -3907,7 +4100,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <span>Quét về: <b style="color:var(--primary); font-family:var(--font-mono);">${displayTime}</b></span>
             <span>Trạng thái: <span class="BadgeCompleted">Đã xử lý (${dur})</span></span>
           </div>
-          <div id="${b.prefix}AiAnalysisPanel_${art.article_id}" style="display:none; margin-bottom:12px; padding:12px 14px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px;"></div>
+          <div id="${b.prefix}AiAnalysisPanel_${art.article_id}" style="display:none; margin-bottom:12px; padding:12px 14px; background:var(--bg-subtle); border:1px solid var(--border-dark); border-radius:8px;"></div>
           <div>${renderedParas}</div>
         `;
       });
@@ -3947,24 +4140,24 @@ HTML_PAGE = r"""<!DOCTYPE html>
         } catch (e) {}
       }
       if (!c) {
-        panel.innerHTML = `<div style="color:#b91c1c; font-size:12.5px;">Không tải được dữ liệu suy luận AI cho bài báo này.</div>`;
+        panel.innerHTML = `<div style="color:var(--danger); font-size:12.5px;">Không tải được dữ liệu suy luận AI cho bài báo này.</div>`;
         return;
       }
       const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       panel.innerHTML = `
-        <div style="font-weight:700; color:#1e40af; font-size:12.5px; margin-bottom:8px;">CHUỖI SUY LUẬN CỦA AI AGENT (NGỮ CẢNH &rarr; TẤN CÔNG &rarr; PHÒNG TRÁNH &rarr; SKILL)</div>
+        <div style="font-weight:700; color:#9ecbff; font-size:12.5px; margin-bottom:8px;">CHUỖI SUY LUẬN CỦA AI AGENT (NGỮ CẢNH &rarr; TẤN CÔNG &rarr; PHÒNG TRÁNH &rarr; SKILL)</div>
         <div style="display:grid; gap:8px;">
-          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:10px;">
-            <div style="font-weight:700; font-size:12px; color:#0f172a; margin-bottom:4px;">1. Phân tích Ngữ cảnh &amp; Kế hoạch Điều tra</div>
-            <pre style="margin:0; white-space:pre-wrap; font-family:inherit; font-size:12px; color:#334155; max-height:180px; overflow-y:auto;">${esc(c.plan || 'Không có dữ liệu')}</pre>
+          <div style="background:var(--bg-card); border:1px solid var(--border-main); border-radius:6px; padding:10px;">
+            <div style="font-weight:700; font-size:12px; color:var(--text-main); margin-bottom:4px;">1. Phân tích Ngữ cảnh &amp; Kế hoạch Điều tra</div>
+            <pre style="margin:0; white-space:pre-wrap; font-family:inherit; font-size:12px; color:var(--text-secondary); max-height:180px; overflow-y:auto;">${esc(c.plan || 'Không có dữ liệu')}</pre>
           </div>
-          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:10px;">
-            <div style="font-weight:700; font-size:12px; color:#0f172a; margin-bottom:4px;">2. Biện pháp Tấn công &amp; Suy luận Phòng tránh (MITRE ATT&amp;CK &rarr; D3FEND)</div>
-            <pre style="margin:0; white-space:pre-wrap; font-family:inherit; font-size:12px; color:#334155; max-height:240px; overflow-y:auto;">${esc(c.history || c.reason || 'Không có dữ liệu')}</pre>
+          <div style="background:var(--bg-card); border:1px solid var(--border-main); border-radius:6px; padding:10px;">
+            <div style="font-weight:700; font-size:12px; color:var(--text-main); margin-bottom:4px;">2. Biện pháp Tấn công &amp; Suy luận Phòng tránh (MITRE ATT&amp;CK &rarr; D3FEND)</div>
+            <pre style="margin:0; white-space:pre-wrap; font-family:inherit; font-size:12px; color:var(--text-secondary); max-height:240px; overflow-y:auto;">${esc(c.history || c.reason || 'Không có dữ liệu')}</pre>
           </div>
-          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:10px;">
-            <div style="font-weight:700; font-size:12px; color:#15803d; margin-bottom:4px;">3. Gói Kỹ Năng Tác Tử Sinh Ra (SKILL.md)</div>
-            <pre style="margin:0; white-space:pre-wrap; font-family:var(--font-mono); font-size:11.5px; color:#0f172a; max-height:220px; overflow-y:auto;">${esc(c.skill_md || 'Chưa có SKILL.md')}</pre>
+          <div style="background:var(--bg-card); border:1px solid var(--border-main); border-radius:6px; padding:10px;">
+            <div style="font-weight:700; font-size:12px; color:var(--safe); margin-bottom:4px;">3. Gói Kỹ Năng Tác Tử Sinh Ra (SKILL.md)</div>
+            <pre style="margin:0; white-space:pre-wrap; font-family:var(--font-mono); font-size:11.5px; color:var(--text-main); max-height:220px; overflow-y:auto;">${esc(c.skill_md || 'Chưa có SKILL.md')}</pre>
           </div>
         </div>
       `;
@@ -4219,14 +4412,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
         if (st === 'processing') {
           statusBadgeHtml = `<span class="BadgeProcessing">Đang xử lý...</span>`;
-          iocBadgeMeta = `<span style="font-size:11px; color:#1d4ed8; background:#dbeafe; border:1px solid #93c5fd; padding:1px 6px; border-radius:4px; font-weight:600;">Đang đối soát 5 nguồn...</span>`;
+          iocBadgeMeta = `<span style="font-size:11px; color:var(--info); background:var(--info-bg); border:1px solid var(--info-border); padding:1px 6px; border-radius:4px; font-weight:600;">Đang đối soát 5 nguồn...</span>`;
         } else if (st === 'completed') {
           const dur = art.processing_time_sec ? `${art.processing_time_sec.toFixed(1)}s` : 'Xong';
           statusBadgeHtml = `<span class="BadgeCompleted">Đã thẩm định (${dur})</span>`;
-          iocBadgeMeta = `<span style="font-size:11px; color:#15803d; background:#dcfce7; border:1px solid #86efac; padding:1px 6px; border-radius:4px; font-weight:700;">Đã xác thực: ${iocBadge}</span>`;
+          iocBadgeMeta = `<span style="font-size:11px; color:var(--safe); background:var(--safe-bg); border:1px solid var(--safe-border); padding:1px 6px; border-radius:4px; font-weight:700;">Đã xác thực: ${iocBadge}</span>`;
         } else {
           statusBadgeHtml = `<span class="BadgePending">Chờ AI phân tích</span>`;
-          iocBadgeMeta = `<span style="font-size:11px; color:#94a3b8; font-style:italic;">Chưa phân tích</span>`;
+          iocBadgeMeta = `<span style="font-size:11px; color:var(--text-muted); font-style:italic;">Chưa phân tích</span>`;
         }
 
         const pubDateStr = formatToLocalTime(art.sort_ts || art.published_at);
@@ -4237,18 +4430,18 @@ HTML_PAGE = r"""<!DOCTYPE html>
         const badgeHtml = formatStackMatchBadgeHtml(stackMatch);
         const techMatchBanner = badgeHtml ? `<div style="margin:4px 0 6px 0;">${badgeHtml}</div>` : '';
         const cardStyle = isExactVer
-          ? 'border-left:3px solid #dc2626; background:#fef2f2;'
-          : (isStackOnly ? 'border-left:3px solid #d97706; background:#fffbeb;' : '');
-        const srcStyle = isExactVer ? 'color:#b91c1c; font-weight:600;' : (isStackOnly ? 'color:#92400e; font-weight:600;' : '');
-        const titleStyle = isExactVer ? 'color:#991b1b; font-weight:600;' : (isStackOnly ? 'color:#92400e; font-weight:600;' : '');
+          ? 'border-left:2px solid var(--danger); background:var(--danger-bg);'
+          : (isStackOnly ? 'border-left:2px solid var(--amber); background:var(--amber-bg);' : '');
+        const srcStyle = isExactVer ? 'color:var(--danger); font-weight:600;' : (isStackOnly ? 'color:var(--amber); font-weight:600;' : '');
+        const titleStyle = isExactVer ? 'color:var(--danger); font-weight:600;' : (isStackOnly ? 'color:var(--amber); font-weight:600;' : '');
 
         return `
           <div class="FeedItem ${isSel}" id="ncard-${idx}" onclick="selectCard(${idx}, false)" style="${cardStyle}">
             <div class="FeedMeta">
-              <span class="FeedSource" style="${srcStyle}">#${idx + 1} &bull; ${art.source}</span>
+              <span class="FeedSource" style="${srcStyle}">#${idx + 1} &bull; ${escapeHtml(art.source)}</span>
               ${iocBadgeMeta}
             </div>
-            <div class="FeedTitle" style="${titleStyle}">${art.title}</div>
+            <div class="FeedTitle" style="${titleStyle}">${escapeHtml(art.title)}</div>
             ${techMatchBanner}
             <div class="FeedFootMeta" style="flex-wrap: wrap; gap: 4px;">
               <span title="Thời gian xuất bản gốc (Giờ Việt Nam GMT+7)"><span style="color:var(--text-muted);">Đăng:</span> <span class="mono">${pubDateStr || '--'}</span></span>
@@ -4368,7 +4561,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
           const imgMatch = p.trim().match(/^\[IMAGE:\s*(https?:\/\/[^\]]+)\]$/i);
           if (imgMatch) {
             const safeImgUrl = imgMatch[1].replace(/"/g, '&quot;');
-            return `<div style="margin:10px 0; text-align:center;"><img src="${safeImgUrl}" alt="Hình ảnh minh họa bài báo" loading="lazy" referrerpolicy="no-referrer" style="max-width:100%; max-height:420px; border-radius:6px; border:1px solid #e2e8f0; object-fit:contain;" onerror="this.parentElement.style.display='none';" /></div>`;
+            return `<div style="margin:10px 0; text-align:center;"><img src="${safeImgUrl}" alt="Hình ảnh minh họa bài báo" loading="lazy" referrerpolicy="no-referrer" style="max-width:100%; max-height:420px; border-radius:6px; border:1px solid var(--border-main); object-fit:contain;" onerror="this.parentElement.style.display='none';" /></div>`;
           }
           let safeP = p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
           if (!isDoneArt) {
@@ -4692,12 +4885,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
           ? `<div style="display:flex; flex-direction:column; gap:3px;">
                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                  <span class="IocChip hash" style="font-size:10px;">${item.ioc.ioc_type}</span>
-                 <span class="mono" style="font-size:11.5px; word-break:break-all; font-weight:600;" title="${item.ioc.value}">
+                 <span class="mono" style="font-size:11.5px; word-break:break-all; font-weight:600;" title="${escapeHtml(item.ioc.value)}">
                    ${item.ioc.value.length > 28 ? item.ioc.value.slice(0, 14) + '...' + item.ioc.value.slice(-10) : item.ioc.value}
                  </span>
                </div>
                <div>
-                 <button class="BtnIocJump" onclick="navigateToArticleByIoc('${cleanVal}')" title="Nhấn để mở và cuộn tới bài báo chứa mã băm này">
+                 <button class="BtnIocJump" onclick="navigateToArticleByIoc('${escapeHtml(cleanVal)}')" title="Nhấn để mở và cuộn tới bài báo chứa mã băm này">
                    Đến bài báo &darr;
                  </button>
                </div>
@@ -4708,7 +4901,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
                  <span class="mono" style="font-weight:600; font-size:12px;">${item.ioc.value}</span>
                </div>
                <div>
-                 <button class="BtnIocJump" onclick="navigateToArticleByIoc('${cleanVal}')" title="Nhấn để mở và cuộn tới bài báo chứa chỉ số ${item.ioc.value}">
+                 <button class="BtnIocJump" onclick="navigateToArticleByIoc('${escapeHtml(cleanVal)}')" title="Nhấn để mở và cuộn tới bài báo chứa chỉ số ${item.ioc.value}">
                    Đến bài báo &darr;
                  </button>
                </div>
@@ -4730,7 +4923,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
             </td>
             <td>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button class="BtnMiniProof" style="font-weight:600;" onclick="navigateToArticleByIoc('${cleanVal}')" title="Xem câu văn và ngữ cảnh bài báo chứa chỉ số này">Xem câu</button>
+                <button class="BtnMiniProof" style="font-weight:600;" onclick="navigateToArticleByIoc('${escapeHtml(cleanVal)}')" title="Xem câu văn và ngữ cảnh bài báo chứa chỉ số này">Xem câu</button>
                 ${proofUrl ? `<a class="BtnMiniProof" href="${proofUrl}" target="_blank" title="Mở trang báo điện tử quốc tế gốc">Web gốc &nearr;</a>` : ''}
               </div>
             </td>
@@ -5172,9 +5365,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
       const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       const score = Number(audit.trust_score || 0);
-      const scoreColor = score >= 85 ? '#1a7f37' : (score >= 70 ? '#9a6700' : '#cf222e');
-      const scoreBg = score >= 85 ? '#dafbe1' : (score >= 70 ? '#fff8c5' : '#ffebe9');
-      const scoreBorder = score >= 85 ? '#aceebb' : (score >= 70 ? '#eac54f' : '#ff8182');
+      const scoreColor = score >= 85 ? 'var(--safe)' : (score >= 70 ? 'var(--amber)' : 'var(--danger)');
+      const scoreBg = score >= 85 ? 'var(--safe-bg)' : (score >= 70 ? 'var(--amber-bg)' : 'var(--danger-bg)');
+      const scoreBorder = score >= 85 ? 'var(--safe-border)' : (score >= 70 ? 'var(--amber-border)' : 'var(--danger-border)');
 
       const dl = audit.dual_loop_test || {};
       const sAuth = Number(audit.authority_score || 0);
@@ -5191,9 +5384,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
       const makeLossTag = (loss, maxPts, contrib) => {
         if (loss <= 0) {
-          return `<div style="margin-top:4px; font-size:11px; color:#1a7f37; font-weight:600;">+${contrib}đ / ${maxPts}đ (Đạt tối đa)</div>`;
+          return `<div style="margin-top:4px; font-size:11px; color:var(--safe); font-weight:600;">+${contrib}đ / ${maxPts}đ (Đạt tối đa)</div>`;
         }
-        return `<div style="margin-top:4px; font-size:11px; color:#9a6700; font-weight:600;">+${contrib}đ / ${maxPts}đ (Hụt -${loss}đ tổng)</div>`;
+        return `<div style="margin-top:4px; font-size:11px; color:var(--amber); font-weight:600;">+${contrib}đ / ${maxPts}đ (Hụt -${loss}đ tổng)</div>`;
       };
 
       let breakdownGroups = audit.score_breakdown;
@@ -5244,16 +5437,16 @@ HTML_PAGE = r"""<!DOCTYPE html>
       const breakdownHtml = breakdownGroups.map(grp => {
         const isPenalty = grp.status === 'PENALTY';
         const isFull = grp.status === 'FULL';
-        const grpBadgeBg = isPenalty ? '#ffebe9' : (isFull ? '#dafbe1' : '#fff8c5');
-        const grpBadgeColor = isPenalty ? '#cf222e' : (isFull ? '#1a7f37' : '#9a6700');
+        const grpBadgeBg = isPenalty ? 'var(--danger-bg)' : (isFull ? 'var(--safe-bg)' : 'var(--amber-bg)');
+        const grpBadgeColor = isPenalty ? 'var(--danger)' : (isFull ? 'var(--safe)' : 'var(--amber)');
         const grpBadgeText = isPenalty ? 'BỊ PHẠT TRỪ' : (isFull ? 'ĐẠT TỐI ĐA' : 'BỊ HỤT ĐIỂM');
         const checksHtml = (grp.checks || []).map(ch => {
           const ok = !!ch.passed;
-          const tagBg = ok ? '#dafbe1' : (isPenalty ? '#ffebe9' : '#fff8c5');
-          const tagColor = ok ? '#1a7f37' : (isPenalty ? '#cf222e' : '#9a6700');
+          const tagBg = ok ? 'var(--safe-bg)' : (isPenalty ? 'var(--danger-bg)' : 'var(--amber-bg)');
+          const tagColor = ok ? 'var(--safe)' : (isPenalty ? 'var(--danger)' : 'var(--amber)');
           const tagLabel = ok ? 'ĐẠT' : (isPenalty ? 'BỊ TRỪ' : 'HỤT');
           return `
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; padding:6px 8px; border-top:1px dashed #e1e4e8; font-size:11.5px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; padding:6px 8px; border-top:1px solid var(--border-main); font-size:11.5px;">
               <div style="flex:1;">
                 <span style="display:inline-block; font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:3px; background:${tagBg}; color:${tagColor}; margin-right:6px;">${tagLabel}</span>
                 <b style="color:var(--text-main);">${esc(ch.label)}</b>
@@ -5265,7 +5458,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         }).join('');
 
         return `
-          <div style="border:1px solid var(--border-main); border-radius:6px; background:#ffffff; margin-bottom:10px; overflow:hidden;">
+          <div style="border:1px solid var(--border-main); border-radius:6px; background:var(--bg-card); margin-bottom:10px; overflow:hidden;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:8px 10px; background:var(--bg-subtle);">
               <div>
                 <b style="font-size:12px; color:var(--text-main);">${esc(grp.title)}</b>
@@ -5282,14 +5475,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <div style="display:grid; grid-template-columns: 1fr 2fr; gap:16px; margin-bottom:16px;">
           <div style="padding:16px; border:1px solid ${scoreBorder}; background:${scoreBg}; border-radius:6px; text-align:center;">
             <div style="font-size:12px; font-weight:700; text-transform:uppercase; color:${scoreColor};">CHỈ SỐ TIN CẬY TOÁN HỌC (CTI TRUST SCORE)</div>
-            <div style="font-size:44px; font-weight:800; color:${scoreColor}; margin:10px 0;">${score}<span style="font-size:20px; font-weight:500; color:#57606a;"> / 100</span></div>
-            <div style="font-size:12px; font-weight:700; color:${scoreColor}; padding:4px 8px; background:#ffffff; border-radius:4px; border:1px solid ${scoreBorder}; display:inline-block;">
+            <div style="font-size:44px; font-weight:800; color:${scoreColor}; margin:10px 0;">${score}<span style="font-size:20px; font-weight:500; color:var(--text-muted);"> / 100</span></div>
+            <div style="font-size:12px; font-weight:700; color:${scoreColor}; padding:4px 8px; background:var(--bg-card); border-radius:4px; border:1px solid ${scoreBorder}; display:inline-block;">
               ${esc(audit.authority_badge || 'TIÊU CHUẨN XÁC THỰC CTI')}
             </div>
-            <div style="font-size:11.5px; color:#57606a; margin-top:8px;">
+            <div style="font-size:11.5px; color:var(--text-muted); margin-top:8px;">
               Trạng thái: <b>${esc(dl.verification_status || 'VERIFIED')}</b>
             </div>
-            <div style="font-size:11px; color:#57606a; margin-top:6px; font-family:'JetBrains Mono',monospace;">
+            <div style="font-size:11px; color:var(--text-muted); margin-top:6px; font-family:'JetBrains Mono',monospace;">
               ${authContrib} + ${consContrib} + ${evidContrib} - ${sFp} = ${score}đ
             </div>
           </div>
@@ -5298,28 +5491,28 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <div style="font-size:12px; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin-bottom:10px;">
               CÔNG THỨC ĐỊNH LƯỢNG TRỌNG SỐ ĐỒNG THUẬN:
             </div>
-            <div style="font-family:'JetBrains Mono',monospace; font-size:12px; background:#ffffff; padding:8px 12px; border:1px solid var(--border-main); border-radius:4px; margin-bottom:12px; color:#0969da; font-weight:600;">
+            <div style="font-family:'JetBrains Mono',monospace; font-size:12px; background:var(--bg-card); padding:8px 12px; border:1px solid var(--border-main); border-radius:4px; margin-bottom:12px; color:var(--info); font-weight:600;">
               Trust Score = 0.35 * S_Authority + 0.35 * S_Consensus + 0.30 * S_Evidence - S_FPRisk
             </div>
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; font-size:12px;">
-              <div style="background:#ffffff; padding:8px 10px; border:1px solid var(--border-main); border-radius:4px;">
+              <div style="background:var(--bg-card); padding:8px 10px; border:1px solid var(--border-main); border-radius:4px;">
                 <span style="color:var(--text-muted);">1. Uy tín nguồn (S_Auth):</span><br>
-                <b style="color:#0969da; font-size:14px;">${sAuth} đ</b> <span style="color:#57606a;">(Trọng số 35%)</span>
+                <b style="color:var(--info); font-size:14px;">${sAuth} đ</b> <span style="color:var(--text-muted);">(Trọng số 35%)</span>
                 ${makeLossTag(authLoss, 35, authContrib)}
               </div>
-              <div style="background:#ffffff; padding:8px 10px; border:1px solid var(--border-main); border-radius:4px;">
+              <div style="background:var(--bg-card); padding:8px 10px; border:1px solid var(--border-main); border-radius:4px;">
                 <span style="color:var(--text-muted);">2. Đồng thuận đa nguồn (S_Cons):</span><br>
-                <b style="color:#1a7f37; font-size:14px;">${sCons} đ</b> <span style="color:#57606a;">(Trọng số 35%)</span>
+                <b style="color:var(--safe); font-size:14px;">${sCons} đ</b> <span style="color:var(--text-muted);">(Trọng số 35%)</span>
                 ${makeLossTag(consLoss, 35, consContrib)}
               </div>
-              <div style="background:#ffffff; padding:8px 10px; border:1px solid var(--border-main); border-radius:4px;">
+              <div style="background:var(--bg-card); padding:8px 10px; border:1px solid var(--border-main); border-radius:4px;">
                 <span style="color:var(--text-muted);">3. Bằng chứng kỹ thuật (S_Evid):</span><br>
-                <b style="color:#8250df; font-size:14px;">${sEvid} đ</b> <span style="color:#57606a;">(Trọng số 30%)</span>
+                <b style="color:#9ecbff; font-size:14px;">${sEvid} đ</b> <span style="color:var(--text-muted);">(Trọng số 30%)</span>
                 ${makeLossTag(evidLoss, 30, evidContrib)}
               </div>
-              <div style="background:#ffffff; padding:8px 10px; border:1px solid var(--border-main); border-radius:4px;">
+              <div style="background:var(--bg-card); padding:8px 10px; border:1px solid var(--border-main); border-radius:4px;">
                 <span style="color:var(--text-muted);">4. Phạt rủi ro báo động giả (S_FP):</span><br>
-                <b style="color:#cf222e; font-size:14px;">-${sFp} đ</b> <span style="color:#57606a;">(Trừ trực tiếp)</span>
+                <b style="color:var(--danger); font-size:14px;">-${sFp} đ</b> <span style="color:var(--text-muted);">(Trừ trực tiếp)</span>
                 <div style="margin-top:4px; font-size:11px; color:${sFp > 0 ? '#cf222e' : '#1a7f37'}; font-weight:600;">
                   ${sFp > 0 ? 'Bị trừ do gắn nhầm hạ tầng sạch' : 'An toàn (Không bị phạt trực tiếp)'}
                 </div>
@@ -5328,21 +5521,21 @@ HTML_PAGE = r"""<!DOCTYPE html>
           </div>
         </div>
 
-        <div style="padding:14px; border:1px solid #eac54f; background:#fffef7; border-radius:6px; margin-bottom:16px;">
-          <div style="font-size:12.5px; font-weight:700; color:#9a6700; margin-bottom:8px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+        <div style="padding:14px; border:1px solid var(--amber-border); background:var(--amber-bg); border-radius:6px; margin-bottom:16px;">
+          <div style="font-size:12.5px; font-weight:700; color:var(--amber); margin-bottom:8px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
             <span>CHI TIẾT TIÊU CHÍ ĐẠT / BỊ HỤT / BỊ TRỪ ĐIỂM (GIẢI TRÌNH VÌ SAO RA ${score} / 100)</span>
-            <span style="font-size:11px; font-weight:600; color:#57606a;">Tổng trọng số tối đa: 35 + 35 + 30 = 100đ (trần hiển thị 99.5đ)</span>
+            <span style="font-size:11px; font-weight:600; color:var(--text-muted);">Tổng trọng số tối đa: 35 + 35 + 30 = 100đ (trần hiển thị 99.5đ)</span>
           </div>
-          <ul style="margin:0 0 12px 18px; padding:0; font-size:12px; color:#24292f;">
+          <ul style="margin:0 0 12px 18px; padding:0; font-size:12px; color:var(--text-main);">
             ${reasonsHtml}
           </ul>
           ${breakdownHtml}
         </div>
 
-        <div style="padding:14px; border:1px solid var(--border-main); background:#ffffff; border-radius:6px;">
+        <div style="padding:14px; border:1px solid var(--border-main); background:var(--bg-card); border-radius:6px;">
           <div style="font-size:13px; font-weight:700; color:var(--text-main); margin-bottom:8px; display:flex; align-items:center; justify-content:space-between;">
             <span>KẾT QUẢ KIỂM THỬ ĐỐI KHÁNG 2 VÒNG CHO AGENTIC SKILL (DUAL-LOOP AUDIT)</span>
-            <span style="font-size:11px; font-weight:600; color:#1a7f37; background:#dafbe1; padding:2px 8px; border-radius:4px; border:1px solid #aceebb;">100% ZERO-HALLUCINATION CTI</span>
+            <span style="font-size:11px; font-weight:600; color:var(--safe); background:var(--safe-bg); padding:2px 8px; border-radius:4px; border:1px solid var(--safe-border);">100% ZERO-HALLUCINATION CTI</span>
           </div>
           <table style="width:100%; border-collapse:collapse; font-size:12px;">
             <thead>
@@ -5355,20 +5548,20 @@ HTML_PAGE = r"""<!DOCTYPE html>
             </thead>
             <tbody>
               <tr style="border-bottom:1px solid var(--border-main);">
-                <td style="padding:10px; font-weight:600; color:#0969da;">Vòng 1: Kiểm Thử Phát Hiện (True Positive)</td>
+                <td style="padding:10px; font-weight:600; color:var(--info);">Vòng 1: Kiểm Thử Phát Hiện (True Positive)</td>
                 <td style="padding:10px;">Thực thi <code>scripts/verify_threat.py</code> (<code>scan_artifact</code>) &amp; <code>scripts/verify_exploit.py</code> với payload khai thác + IP C2 qua Skill / WAF Proxy (:8766)</td>
-                <td style="padding:10px; font-weight:700; color:#1a7f37;">${esc(dl.true_positive_rate || '100.0% (verify_threat.py & verify_exploit.py xác nhận chặn)')}</td>
+                <td style="padding:10px; font-weight:700; color:var(--safe);">${esc(dl.true_positive_rate || '100.0% (verify_threat.py & verify_exploit.py xác nhận chặn)')}</td>
                 <td style="padding:10px; color:var(--text-main);">Đạt chuẩn: <code>verify_threat.py</code> trả về MALICIOUS và <code>verify_exploit.py</code> xác nhận chặn đứng vector tấn công (HTTP 403/400).</td>
               </tr>
               <tr>
-                <td style="padding:10px; font-weight:600; color:#1a7f37;">Vòng 2: Kiểm Thử Hạ Tầng Sạch (False Positive)</td>
+                <td style="padding:10px; font-weight:600; color:var(--safe);">Vòng 2: Kiểm Thử Hạ Tầng Sạch (False Positive)</td>
                 <td style="padding:10px;">Thực thi <code>scripts/verify_threat.py</code> (Fail-Closed Whitelist) &amp; <code>scripts/verify_exploit.py</code> trên 100 mẫu sạch và DNS công cộng (8.8.8.8, 1.1.1.1, Google, Cloudflare, Microsoft)</td>
-                <td style="padding:10px; font-weight:700; color:#1a7f37;">${esc(dl.false_positive_rate || '0.0% (100 mẫu sạch & DNS 8.8.8.8/1.1.1.1 vượt qua)')}</td>
+                <td style="padding:10px; font-weight:700; color:var(--safe);">${esc(dl.false_positive_rate || '0.0% (100 mẫu sạch & DNS 8.8.8.8/1.1.1.1 vượt qua)')}</td>
                 <td style="padding:10px; color:var(--text-main);">Đạt chuẩn: Không gắn nhầm hạ tầng công cộng sạch, bảo toàn luồng nghiệp vụ vận hành.</td>
               </tr>
             </tbody>
           </table>
-          <div style="margin-top:10px; font-size:12px; color:#57606a; font-style:italic;">
+          <div style="margin-top:10px; font-size:12px; color:var(--text-muted); font-style:italic;">
             * ${esc(dl.audit_statement || 'Gói Kỹ năng (SKILL.md, verify_threat.py & verify_exploit.py) đã vượt qua bài kiểm tra chéo đa nguồn, triệt tiêu 100% ảo giác trước khi đóng gói.')}
           </div>
         </div>
@@ -5403,24 +5596,24 @@ HTML_PAGE = r"""<!DOCTYPE html>
       faList.forEach(fa => {
         const isPos = fa.direction === 'POSITIVE';
         const isNeg = fa.direction === 'NEGATIVE';
-        const barColor = isPos ? '#0969da' : (isNeg ? '#cf222e' : '#57606a');
-        const badgeBg = isPos ? '#ddf4ff' : (isNeg ? '#ffebe9' : '#f6f8fa');
-        const badgeColor = isPos ? '#0969da' : (isNeg ? '#cf222e' : '#57606a');
+        const barColor = isPos ? 'var(--info)' : (isNeg ? 'var(--danger)' : 'var(--text-muted)');
+        const badgeBg = isPos ? 'var(--info-bg)' : (isNeg ? 'var(--danger-bg)' : 'var(--bg-raised)');
+        const badgeColor = isPos ? 'var(--info)' : (isNeg ? 'var(--danger)' : 'var(--text-muted)');
         const sign = fa.score_contrib >= 0 ? '+' : '';
         const pctWidth = Math.min(100, Math.max(5, Math.abs(fa.score_contrib) * 2.8));
 
         faHtml += `
-          <div style="margin-bottom:12px; padding:10px 12px; border:1px solid var(--border-main); border-radius:6px; background:#ffffff;">
+          <div style="margin-bottom:12px; padding:10px 12px; border:1px solid var(--border-main); border-radius:6px; background:var(--bg-card);">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <span style="font-weight:600; font-size:12.5px; color:var(--text-main);">${fa.feature_name}</span>
+              <span style="font-weight:600; font-size:12.5px; color:var(--text-main);">${escapeHtml(fa.feature_name)}</span>
               <span style="font-weight:700; font-size:12px; padding:2px 8px; border-radius:4px; background:${badgeBg}; color:${badgeColor}; font-family:'JetBrains Mono',monospace;">
                 ${sign}${fa.score_contrib}đ (Trọng số: ${fa.weight_pct}%)
               </span>
             </div>
-            <div style="background:#e1e4e8; height:8px; border-radius:4px; overflow:hidden; margin-bottom:6px;">
+            <div style="background:var(--bg-raised); height:8px; border-radius:4px; overflow:hidden; margin-bottom:6px;">
               <div style="background:${barColor}; height:100%; width:${pctWidth}%; border-radius:4px;"></div>
             </div>
-            <div style="font-size:11.5px; color:var(--text-muted);">${fa.interpretation}</div>
+            <div style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(fa.interpretation)}</div>
           </div>
         `;
       });
@@ -5428,17 +5621,17 @@ HTML_PAGE = r"""<!DOCTYPE html>
       let citeHtml = '';
       citations.forEach((c, idx) => {
         const kwBadges = (c.matched_indicators || []).map(k => 
-          `<span style="font-size:11px; padding:1px 6px; border-radius:3px; background:#ddf4ff; color:#0969da; border:1px solid #bfdbfe; margin-right:4px; font-family:'JetBrains Mono',monospace;">${k}</span>`
+          `<span style="font-size:11px; padding:1px 6px; border-radius:3px; background:var(--info-bg); color:var(--info); border:1px solid var(--info-border); margin-right:4px; font-family:'JetBrains Mono',monospace;">${k}</span>`
         ).join('');
         citeHtml += `
-          <div style="padding:10px 12px; border-left:3px solid #0969da; background:var(--bg-subtle); border-radius:0 6px 6px 0; margin-bottom:10px;">
+          <div style="padding:10px 12px; border-left:2px solid var(--info); background:var(--bg-subtle); border-radius:0 6px 6px 0; margin-bottom:10px;">
             <div style="font-size:12px; font-style:italic; color:var(--text-main); margin-bottom:6px;">
-              "${c.evidence_snippet}"
+              "${escapeHtml(c.evidence_snippet)}"
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
               <div>${kwBadges}</div>
-              <span style="font-size:11px; font-weight:600; color:#1a7f37; background:#dafbe1; padding:1px 6px; border-radius:3px; border:1px solid #aceebb;">
-                ${c.relevance || 'CHỨNG CỨ TRỰC TIẾP'}
+              <span style="font-size:11px; font-weight:600; color:var(--safe); background:var(--safe-bg); padding:1px 6px; border-radius:3px; border:1px solid var(--safe-border);">
+                ${escapeHtml(c.relevance || 'CHỨNG CỨ TRỰC TIẾP')}
               </span>
             </div>
           </div>
@@ -5448,17 +5641,17 @@ HTML_PAGE = r"""<!DOCTYPE html>
       let scHtml = '';
       scenarios.forEach((sc, idx) => {
         const badge = sc.decision_reversal 
-          ? `<span style="font-size:11px; font-weight:700; color:#cf222e; background:#ffebe9; padding:2px 8px; border-radius:4px; border:1px solid #ff8182;">ĐẢO NGƯỢC QUYẾT ĐỊNH</span>`
-          : `<span style="font-size:11px; font-weight:700; color:#1a7f37; background:#dafbe1; padding:2px 8px; border-radius:4px; border:1px solid #aceebb;">DUY TRÌ QUYẾT ĐỊNH</span>`;
+          ? `<span style="font-size:11px; font-weight:700; color:var(--danger); background:var(--danger-bg); padding:2px 8px; border-radius:4px; border:1px solid var(--danger-border);">ĐẢO NGƯỢC QUYẾT ĐỊNH</span>`
+          : `<span style="font-size:11px; font-weight:700; color:var(--safe); background:var(--safe-bg); padding:2px 8px; border-radius:4px; border:1px solid var(--safe-border);">DUY TRÌ QUYẾT ĐỊNH</span>`;
 
         scHtml += `
-          <div style="padding:10px 12px; border:1px solid var(--border-main); background:#ffffff; border-radius:6px; margin-bottom:10px;">
+          <div style="padding:10px 12px; border:1px solid var(--border-main); background:var(--bg-card); border-radius:6px; margin-bottom:10px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-              <b style="font-size:12px; color:var(--text-main);">Kịch bản ${idx + 1}: ${sc.condition}</b>
+              <b style="font-size:12px; color:var(--text-main);">Kịch bản ${idx + 1}: ${escapeHtml(sc.condition)}</b>
               ${badge}
             </div>
             <div style="font-size:12px; color:var(--text-muted); line-height:1.5;">
-              -&gt; <b>Hệ quả xử lý:</b> ${sc.counterfactual_outcome}
+              -&gt; <b>Hệ quả xử lý:</b> ${escapeHtml(sc.counterfactual_outcome)}
             </div>
           </div>
         `;
@@ -5468,26 +5661,26 @@ HTML_PAGE = r"""<!DOCTYPE html>
       chain.forEach(st => {
         chainHtml += `
           <div style="display:flex; align-items:flex-start; gap:10px; margin-bottom:10px;">
-            <div style="min-width:24px; height:24px; border-radius:50%; background:#0969da; color:#ffffff; font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center;">
+            <div style="min-width:24px; height:24px; border-radius:50%; background:var(--info-bg); color:var(--info); border:1px solid var(--info-border); font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center;">
               ${st.step}
             </div>
-            <div style="flex:1; background:#ffffff; padding:8px 12px; border:1px solid var(--border-main); border-radius:6px;">
+            <div style="flex:1; background:var(--bg-card); padding:8px 12px; border:1px solid var(--border-main); border-radius:6px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">
-                <b style="font-size:12px; color:var(--text-main);">${st.phase}</b>
-                <span style="font-size:11px; color:#57606a; font-family:'JetBrains Mono',monospace;">Cơ chế: ${st.mechanism}</span>
+                <b style="font-size:12px; color:var(--text-main);">${escapeHtml(st.phase)}</b>
+                <span style="font-size:11px; color:var(--text-muted); font-family:'JetBrains Mono',monospace;">Cơ chế: ${escapeHtml(st.mechanism)}</span>
               </div>
-              <div style="font-size:12px; color:var(--text-muted);">${st.detail || st.result}</div>
+              <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(st.detail || st.result)}</div>
             </div>
           </div>
         `;
       });
 
       container.innerHTML = `
-        <div style="padding:12px 14px; background:#fef3c7; border:1px solid #fde68a; border-radius:6px; margin-bottom:16px;">
-          <div style="font-size:12px; font-weight:700; color:#b45309; text-transform:uppercase; margin-bottom:4px;">
+        <div style="padding:12px 14px; background:var(--amber-bg); border:1px solid var(--amber-border); border-radius:6px; margin-bottom:16px;">
+          <div style="font-size:12px; font-weight:700; color:var(--amber); text-transform:uppercase; margin-bottom:4px;">
             TUYÊN BỐ MINH BẠCH xAI &amp; TRIỆT TIÊU ẢO GIÁC (ZERO-HALLUCINATION AUDIT)
           </div>
-          <div style="font-size:12.5px; color:#92400e; line-height:1.5;">
+          <div style="font-size:12.5px; color:var(--amber); line-height:1.5;">
             ${xai.xai_statement || 'Toàn bộ đối sách phòng thủ đều được minh giải qua 4 lớp bằng chứng toán học và chứng cứ văn bản gốc.'}
           </div>
         </div>
@@ -6256,18 +6449,18 @@ HTML_PAGE = r"""<!DOCTYPE html>
         await fetch('/api/system/shutdown', { method: 'POST', keepalive: true }).catch(() => {});
       } catch (e) {}
       document.body.innerHTML = `
-        <div style="min-height:100vh; display:flex; align-items:center; justify-content:center; background:#f8fafc; color:#0f172a; font-family:'Inter',sans-serif; padding:24px;">
-          <div style="border:1px solid #cbd5e1; background:#ffffff; border-radius:10px; box-shadow:0 4px 16px rgba(0,0,0,0.07); padding:36px 42px; max-width:580px; text-align:center;">
-            <h2 style="color:#0f172a; margin:0 0 10px 0; font-weight:800;">HỆ THỐNG ĐÃ TẮT HOÀN TOÀN</h2>
-            <p style="color:#475569; line-height:1.65; font-size:14px; margin:0 0 16px 0;">
+        <div style="min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--bg-subtle); color:var(--text-main); font-family:'Inter',sans-serif; padding:24px;">
+          <div style="border:1px solid var(--border-dark); background:var(--bg-card); border-radius:10px; box-shadow:0 4px 16px rgba(0,0,0,0.07); padding:36px 42px; max-width:580px; text-align:center;">
+            <h2 style="color:var(--text-main); margin:0 0 10px 0; font-weight:800;">HỆ THỐNG ĐÃ TẮT HOÀN TOÀN</h2>
+            <p style="color:var(--text-secondary); line-height:1.65; font-size:14px; margin:0 0 16px 0;">
               Đã dừng toàn bộ tiến trình nền và giải phóng 100% RAM / GPU VRAM:<br/>
-              <span style="display:inline-block; margin-top:6px; font-size:12.5px; color:#64748b;">
+              <span style="display:inline-block; margin-top:6px; font-size:12.5px; color:var(--text-muted);">
                 Dashboard (:8765) • WAF Proxy (:8766) • Benchmark (:8780) • Ollama GPU (:11434)
               </span>
             </p>
-            <div style="background:#f1f5f9; border-radius:8px; padding:12px 16px; font-size:13px; color:#334155;">
+            <div style="background:var(--bg-raised); border-radius:8px; padding:12px 16px; font-size:13px; color:var(--text-secondary);">
               Để khởi động lại hệ thống, mở Terminal tại thư mục dự án và chạy:<br/>
-              <code style="display:inline-block; margin-top:8px; background:#0f172a; color:#4ade80; padding:6px 18px; border-radius:6px; font-family:monospace; font-weight:700; font-size:14px;">cti</code>
+              <code style="display:inline-block; margin-top:8px; background:#090b0f; color:#4ade80; padding:6px 18px; border-radius:6px; font-family:monospace; font-weight:700; font-size:14px;">cti</code>
             </div>
           </div>
         </div>
@@ -6278,10 +6471,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
       await loadHardwareAndModels();
       startBackgroundCountdown();
       await initProjectContext();
+      await refreshKpiSummary();
       await loadMasterDefenseMatrix();
       switchDefenseScope('MASTER');
       fetchLiveDefenseStatus();
       setInterval(fetchLiveDefenseStatus, 3500);
+      setInterval(refreshKpiSummary, 5000);
     });
   
     // =========================================================================
@@ -6564,26 +6759,26 @@ HTML_PAGE = r"""<!DOCTYPE html>
           ? Object.entries(verObj).map(([k, v]) => `${k} ${v}`).slice(0, 5).join(', ')
           : '';
         const verMetaHtml = verSummary
-          ? ` &bull; Môi trường: <b class="mono" style="color:var(--text-main);">${verSummary}</b>`
+          ? `<br/>Môi trường: <b class="mono" style="color:var(--text-main); font-size:11px;">${escapeHtml(verSummary)}</b>`
           : '';
 
         container.innerHTML = `
-          <div style="background:#ffffff; border:1px solid var(--border-main); border-left:3px solid #16a34a; border-radius:6px; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+          <div style="background:var(--bg-subtle); border:1px solid var(--border-main); border-left:2px solid var(--safe); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:8px; margin-bottom:10px;">
             <div>
               <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px; flex-wrap:wrap;">
-                <span style="background:#dcfce7; color:#15803d; border:1px solid #86efac; font-weight:600; font-size:11px; padding:2px 8px; border-radius:4px;">Đang bảo vệ</span>
-                <span style="font-weight:700; color:#0f172a; font-size:14px;">${data.target_name || (wzTarget ? wzTarget.split(/[/\\]/).pop() : 'Dự án đích')}</span>
-                <span class="mono" style="color:#64748b; font-size:12px;">(${data.target_path || wzTarget})</span>
+                <span style="background:var(--safe-bg); color:var(--safe); border:1px solid var(--safe-border); font-weight:600; font-size:11px; padding:2px 8px; border-radius:4px;">Đang bảo vệ</span>
+                <span style="font-weight:600; color:var(--text-main); font-size:13px;">${escapeHtml(data.target_name || (wzTarget ? wzTarget.split(/[/\\]/).pop() : 'Dự án đích'))}</span>
+                <span class="mono" style="color:var(--text-muted); font-size:11px; word-break:break-all;">${escapeHtml(data.target_path || wzTarget)}</span>
               </div>
-              <div style="font-size:12px; color:#475569;">
-                Phân hệ: <b style="color:var(--text-main);">${cfg.scope_name || cfg.scope_id || 'Web & API Layer'}</b> &bull; Kỹ năng: <b class="mono" style="color:var(--text-main);">${cfg.skill_name || 'agentic-defense-master-web-suite'}</b> &bull; Chu kỳ: <b>${cadenceLabel}</b>${verMetaHtml}
+              <div style="font-size:12px; color:var(--text-secondary);">
+                Phân hệ: <b style="color:var(--text-main);">${escapeHtml(cfg.scope_name || cfg.scope_id || 'Web & API Layer')}</b><br/>Kỹ năng: <b class="mono" style="color:var(--text-main); font-size:11px;">${escapeHtml(cfg.skill_name || 'agentic-defense-master-web-suite')}</b><br/>Chu kỳ: <b>${escapeHtml(cadenceLabel)}</b>${verMetaHtml}
               </div>
             </div>
             <div style="display:flex; gap:8px; align-items:center;">
               <button type="button" class="CleanBtn" style="font-size:12.5px;" onclick="openWizardReview(5)">
                 Mở Wizard
               </button>
-              <button type="button" class="CleanBtn" style="font-size:12.5px; border-color:#fca5a5; color:#b91c1c;" onclick="resetProjectDefense()">
+              <button type="button" class="CleanBtn" style="font-size:12.5px; border-color:var(--danger-border); color:var(--danger);" onclick="resetProjectDefense()">
                 Quét lại dự án
               </button>
             </div>
@@ -6740,16 +6935,16 @@ let wzIsProjectConfigured = false;
         if (card) card.style.display = (i === stepNum) ? "block" : "none";
         if (badge) {
           if (i === stepNum) {
-            badge.style.background = "#2563eb";
-            badge.style.color = "#ffffff";
+            badge.style.background = "var(--cta-bg)";
+            badge.style.color = "var(--cta-text)";
             badge.style.fontWeight = "700";
           } else if (i < stepNum) {
-            badge.style.background = "#dcfce7";
-            badge.style.color = "#15803d";
+            badge.style.background = "var(--safe-bg)";
+            badge.style.color = "var(--safe)";
             badge.style.fontWeight = "600";
           } else {
-            badge.style.background = "#e2e8f0";
-            badge.style.color = "#475569";
+            badge.style.background = "var(--bg-raised)";
+            badge.style.color = "var(--text-muted)";
             badge.style.fontWeight = "600";
           }
         }
@@ -6814,9 +7009,9 @@ let wzIsProjectConfigured = false;
         cb.checked = isSelected;
         const card = document.getElementById("scopeCard_" + cb.value);
         if (card) {
-          card.style.borderColor = isSelected ? "#2563eb" : "#cbd5e1";
-          card.style.borderWidth = isSelected ? "2px" : "1px";
-          card.style.background = isSelected ? "#eff6ff" : "#ffffff";
+          card.style.borderColor = isSelected ? "var(--info)" : "var(--border-dark)";
+          card.style.borderWidth = isSelected ? "1.5px" : "1px";
+          card.style.background = isSelected ? "var(--info-bg)" : "var(--bg-card)";
         }
         // Cap nhat badge DA CHON
         let badgeId = "";
@@ -6849,16 +7044,16 @@ let wzIsProjectConfigured = false;
         if (cb.checked) {
           selected.push(cb.value);
           if (card) {
-            card.style.borderColor = "#2563eb";
-            card.style.borderWidth = "2px";
-            card.style.background = "#eff6ff";
+            card.style.borderColor = "var(--info)";
+            card.style.borderWidth = "1.5px";
+            card.style.background = "var(--info-bg)";
           }
           if (bEl) bEl.style.display = "inline-block";
         } else {
           if (card) {
-            card.style.borderColor = "#cbd5e1";
+            card.style.borderColor = "var(--border-dark)";
             card.style.borderWidth = "1px";
-            card.style.background = "#ffffff";
+            card.style.background = "var(--bg-card)";
           }
           if (bEl) bEl.style.display = "none";
         }
@@ -6871,7 +7066,7 @@ let wzIsProjectConfigured = false;
           first.checked = true;
           selected.push(first.value);
           const card = document.getElementById("scopeCard_" + first.value);
-          if (card) { card.style.borderColor = "#2563eb"; card.style.borderWidth = "2px"; card.style.background = "#eff6ff"; }
+          if (card) { card.style.borderColor = "var(--info)"; card.style.borderWidth = "1.5px"; card.style.background = "var(--info-bg)"; }
           const bEl = document.getElementById("scopeWebSelectedBadge");
           if (bEl) bEl.style.display = "inline-block";
         }
@@ -6981,7 +7176,7 @@ let wzIsProjectConfigured = false;
       const drivesEl = document.getElementById("modalDrivesContainer");
       const parentBtn = document.getElementById("modalParentBtn");
       
-      if (listEl) listEl.innerHTML = `<div style="color:#64748b; font-size:13px; text-align:center; padding:20px;">Đang đọc danh sách thư mục...</div>`;
+      if (listEl) listEl.innerHTML = `<div style="color:var(--text-muted); font-size:13px; text-align:center; padding:20px;">Đang đọc danh sách thư mục...</div>`;
 
       try {
         const res = await fetch(`/api/system/list-dir?path=${encodeURIComponent(targetPath || '')}`);
@@ -6998,7 +7193,7 @@ let wzIsProjectConfigured = false;
           // Render drives
           if (drivesEl && data.drives) {
             drivesEl.innerHTML = data.drives.map(d => `
-              <button type="button" class="CleanBtn" style="font-size:11px; padding:3px 8px; font-weight:700; background:#f8fafc;" onclick="loadDirInModal('${d}')">
+              <button type="button" class="CleanBtn" style="font-size:11px; padding:3px 8px; font-weight:700; background:var(--bg-subtle);" onclick="loadDirInModal('${d}')">
                 Ổ ${d}
               </button>
             `).join('');
@@ -7008,7 +7203,7 @@ let wzIsProjectConfigured = false;
           if (listEl) {
             if (!data.folders || data.folders.length === 0) {
               listEl.innerHTML = `
-                <div style="padding:25px; text-align:center; color:#64748b; font-size:13px;">
+                <div style="padding:25px; text-align:center; color:var(--text-muted); font-size:13px;">
                   Không có thư mục con nào. Bạn có thể nhấn <b>[ CHỌN THƯ MỤC NÀY ]</b> để bảo vệ thư mục hiện tại.
                 </div>
               `;
@@ -7016,13 +7211,13 @@ let wzIsProjectConfigured = false;
               listEl.innerHTML = `
                 <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:8px;">
                   ${data.folders.map(f => `
-                    <div style="padding:10px 12px; border:1px solid #e2e8f0; border-radius:6px; cursor:pointer; display:flex; align-items:center; gap:8px; font-size:12.5px; background:#f8fafc; transition:all 0.15s;" 
-                         onmouseover="this.style.background='#eff6ff'; this.style.borderColor='#3b82f6';" 
-                         onmouseout="this.style.background='#f8fafc'; this.style.borderColor='#e2e8f0';"
-                         ondblclick="loadDirInModal('${data.current_path}/${f}')"
-                         onclick="selectModalFolderItem('${data.current_path}/${f}', this)">
-                      <span style="font-weight:700; color:#2563eb;">[THƯ MỤC]</span>
-                      <span style="font-weight:600; color:#1e293b; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${f}</span>
+                    <div style="padding:10px 12px; border:1px solid var(--border-main); border-radius:6px; cursor:pointer; display:flex; align-items:center; gap:8px; font-size:12.5px; background:var(--bg-subtle); transition:all 0.15s;" 
+                         onmouseover="this.style.background='var(--info-bg)'; this.style.borderColor='var(--info)';" 
+                         onmouseout="this.style.background='var(--bg-subtle)'; this.style.borderColor='var(--border-main)';"
+                         ondblclick="loadDirInModal('${escapeHtml(data.current_path)}/${escapeHtml(f)}')"
+                         onclick="selectModalFolderItem('${escapeHtml(data.current_path)}/${escapeHtml(f)}', this)">
+                      <span style="font-weight:700; color:var(--info);">[THƯ MỤC]</span>
+                      <span style="font-weight:600; color:var(--text-main); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(f)}</span>
                     </div>
                   `).join('')}
                 </div>
@@ -7031,7 +7226,7 @@ let wzIsProjectConfigured = false;
           }
         }
       } catch (e) {
-        if (listEl) listEl.innerHTML = `<div style="color:#ef4444; padding:20px; text-align:center;">Lỗi đọc thư mục: ${e.message}</div>`;
+        if (listEl) listEl.innerHTML = `<div style="color:var(--danger); padding:20px; text-align:center;">Lỗi đọc thư mục: ${escapeHtml(e.message)}</div>`;
       }
     }
 
@@ -7040,12 +7235,12 @@ let wzIsProjectConfigured = false;
       const inpEl = document.getElementById("modalCurrentPathInp");
       if (inpEl) inpEl.value = path;
       document.querySelectorAll("#modalFolderList > div > div").forEach(d => {
-        d.style.borderColor = "#e2e8f0";
-        d.style.background = "#f8fafc";
+        d.style.borderColor = "var(--border-main)";
+        d.style.background = "var(--bg-subtle)";
       });
       if (el) {
-        el.style.borderColor = "#2563eb";
-        el.style.background = "#dbeafe";
+        el.style.borderColor = "var(--info)";
+        el.style.background = "var(--info-bg)";
       }
     }
 
@@ -7111,10 +7306,10 @@ let wzIsProjectConfigured = false;
         const valText = document.getElementById("folderValText");
         const valBadge = document.getElementById("folderValBadge");
         if (valText) {
-          valText.innerHTML = `<span style="font-weight:600; color:#2563eb;">Đã chọn qua trình duyệt:</span> <b>${rootFolder}</b> (${files.length} tệp tin)`;
+          valText.innerHTML = `<span style="font-weight:600; color:var(--info);">Đã chọn qua trình duyệt:</span> <b>${rootFolder}</b> (${files.length} tệp tin)`;
         }
         if (valBadge) {
-          valBadge.innerHTML = `<span style="background:#dcfce7; color:#15803d; font-weight:700; padding:3px 10px; border-radius:12px; font-size:11px;">[OK] ĐÃ NẠP ${files.length} TỆP</span>`;
+          valBadge.innerHTML = `<span style="background:var(--safe-bg); color:var(--safe); font-weight:700; padding:3px 10px; border-radius:12px; font-size:11px;">[OK] ĐÃ NẠP ${files.length} TỆP</span>`;
         }
         const inp = document.getElementById("wizardInputTarget");
         if (inp && (inp.value === "./target_projects/My_Website" || !inp.value)) {
@@ -7144,12 +7339,12 @@ let wzIsProjectConfigured = false;
         const valText = document.getElementById("folderValText");
         const valBadge = document.getElementById("folderValBadge");
         if (d.exists) {
-          const techsStr = (d.detected_techs && d.detected_techs.length > 0) ? ` &bull; Ngăn xếp: <b style="color:#0284c7;">${d.detected_techs.join(', ')}</b>` : '';
-          if (valText) valText.innerHTML = `<span style="font-weight:600; color:#15803d;">Đã xác thực:</span> <span class="mono">${d.path}</span> (${d.file_count} tệp tin${techsStr})`;
-          if (valBadge) valBadge.innerHTML = `<span style="background:#dcfce7; color:#15803d; font-weight:700; padding:3px 10px; border-radius:12px; font-size:11px;">[OK] HỢP LỆ (${d.file_count} TỆP)</span>`;
+          const techsStr = (d.detected_techs && d.detected_techs.length > 0) ? ` &bull; Ngăn xếp: <b style="color:var(--info);">${d.detected_techs.join(', ')}</b>` : '';
+          if (valText) valText.innerHTML = `<span style="font-weight:600; color:var(--safe);">Đã xác thực:</span> <span class="mono">${d.path}</span> (${d.file_count} tệp tin${techsStr})`;
+          if (valBadge) valBadge.innerHTML = `<span style="background:var(--safe-bg); color:var(--safe); font-weight:700; padding:3px 10px; border-radius:12px; font-size:11px;">[OK] HỢP LỆ (${d.file_count} TỆP)</span>`;
         } else {
           if (valText) valText.innerHTML = `<span style="font-weight:600; color:#dc2626;">[CANH BAO] Chưa tìm thấy:</span> <span class="mono">${path}</span>`;
-          if (valBadge) valBadge.innerHTML = `<span style="background:#fee2e2; color:#b91c1c; font-weight:700; padding:3px 10px; border-radius:12px; font-size:11px;">[LOI] CHƯA TỒN TẠI</span>`;
+          if (valBadge) valBadge.innerHTML = `<span style="background:var(--danger-bg); color:var(--danger); font-weight:700; padding:3px 10px; border-radius:12px; font-size:11px;">[LOI] CHƯA TỒN TẠI</span>`;
         }
       } catch (e) {
         console.warn("Folder validation error:", e);
@@ -7191,27 +7386,27 @@ let wzIsProjectConfigured = false;
       let html = "";
       if (ollamaInfo.binary_installed === false) {
         html += `
-          <div style="background:#fef2f2; border:1.5px solid #fca5a5; border-radius:8px; padding:12px 16px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-            <div style="font-size:12.5px; color:#991b1b; line-height:1.5;">
-              <b>⚠️ Chưa phát hiện phần mềm Ollama trên máy này:</b> Để chạy các mô hình AI Local (Qwen / Gemma / DeepSeek), vui lòng cài Ollama. Nếu muốn chạy ngay không cần cài đặt, bạn có thể chọn <b>CTI Heuristic Engine</b> ở Cấp Độ 3.
+          <div style="background:var(--danger-bg); border:1px solid var(--danger-border); border-radius:8px; padding:12px 16px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div style="font-size:12.5px; color:var(--danger); line-height:1.5;">
+              <b>Chưa phát hiện phần mềm Ollama trên máy này:</b> Để chạy các mô hình AI Local (Qwen / Gemma / DeepSeek), vui lòng cài Ollama. Nếu muốn chạy ngay không cần cài đặt, bạn có thể chọn <b>CTI Heuristic Engine</b> ở Cấp Độ 3.
             </div>
-            <a href="https://ollama.com/download" target="_blank" style="background:#dc2626; color:#ffffff; text-decoration:none; font-size:12px; font-weight:700; padding:6px 14px; border-radius:6px; white-space:nowrap;">⬇️ Tải Ollama</a>
+            <a href="https://ollama.com/download" target="_blank" style="background:var(--danger); color:#0b0d10; text-decoration:none; font-size:12px; font-weight:700; padding:6px 14px; border-radius:6px; white-space:nowrap;">Tải Ollama</a>
           </div>
         `;
       }
       tiers.forEach((t) => {
         const isTier1 = (t.tier_key === 'STRONGEST');
-        const borderColor = isTier1 ? '#3b82f6' : (t.tier_key === 'BALANCED' ? '#10b981' : '#64748b');
-        const bgHeader = isTier1 ? '#eff6ff' : (t.tier_key === 'BALANCED' ? '#f0fdf4' : '#f8fafc');
-        const colorTitle = isTier1 ? '#1d4ed8' : (t.tier_key === 'BALANCED' ? '#047857' : '#334155');
+        const borderColor = isTier1 ? 'var(--info-border)' : (t.tier_key === 'BALANCED' ? 'var(--safe-border)' : 'var(--border-dark)');
+        const bgHeader = isTier1 ? 'var(--info-bg)' : (t.tier_key === 'BALANCED' ? 'var(--safe-bg)' : 'var(--bg-subtle)');
+        const colorTitle = isTier1 ? 'var(--info)' : (t.tier_key === 'BALANCED' ? 'var(--safe)' : 'var(--text-secondary)');
 
         html += `
-          <div style="background:#ffffff; border:1.5px solid ${borderColor}; border-radius:8px; overflow:hidden; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
-            <div style="background:${bgHeader}; padding:10px 16px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #e2e8f0; flex-wrap:wrap; gap:8px;">
+          <div style="background:var(--bg-card); border:1.5px solid ${borderColor}; border-radius:8px; overflow:hidden; margin-bottom:12px; box-shadow:none;">
+            <div style="background:${bgHeader}; padding:10px 16px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border-main); flex-wrap:wrap; gap:8px;">
               <div>
                 <b style="color:${colorTitle}; font-size:13px;">${t.tier_title}</b>
               </div>
-              <span style="font-size:11px; font-weight:700; color:${colorTitle}; background:#ffffff; border:1px solid ${borderColor}; padding:2px 10px; border-radius:12px;">
+              <span style="font-size:11px; font-weight:700; color:${colorTitle}; background:var(--bg-card); border:1px solid ${borderColor}; padding:2px 10px; border-radius:12px;">
                 ${t.tier_badge}
               </span>
             </div>
@@ -7222,11 +7417,11 @@ let wzIsProjectConfigured = false;
           const isChecked = (m.id === activeVal);
           const isHeuristic = (m.id === 'cti-heuristic-engine' || m.is_heuristic);
           const pullBtn = (!m.is_installed && !isHeuristic)
-            ? `<button type="button" class="btn-pull-model" onclick="event.preventDefault(); event.stopPropagation(); pullOllamaModel('${m.id}')" style="background:#2563eb; color:#ffffff; font-size:10.5px; font-weight:700; border:none; border-radius:4px; padding:3px 10px; cursor:pointer; display:inline-flex; align-items:center; gap:4px;" title="Tự động tải mô hình này qua ollama pull">⬇️ Cài Đặt (ollama pull)</button>`
+            ? `<button type="button" class="btn-pull-model" onclick="event.preventDefault(); event.stopPropagation(); pullOllamaModel('${m.id}')" style="background:#f1f5f9; color:#0b0d10; font-size:10.5px; font-weight:700; border:none; border-radius:4px; padding:3px 10px; cursor:pointer; display:inline-flex; align-items:center; gap:4px;" title="Tự động tải mô hình này qua ollama pull">Cài Đặt (ollama pull)</button>`
             : '';
           const readyBadge = m.is_installed
-            ? `<span style="background:#dcfce7; color:#15803d; font-weight:700; font-size:10.5px; padding:2px 8px; border-radius:4px;">ĐÃ SẴN SÀNG</span>`
-            : `<div style="display:flex; align-items:center; gap:6px;"><span style="background:#fef3c7; color:#b45309; font-weight:600; font-size:10.5px; padding:2px 8px; border-radius:4px;">CHƯA CÀI ĐẶT</span>${pullBtn}</div>`;
+            ? `<span style="background:var(--safe-bg); color:var(--safe); font-weight:700; font-size:10.5px; padding:2px 8px; border-radius:4px;">ĐÃ SẴN SÀNG</span>`
+            : `<div style="display:flex; align-items:center; gap:6px;"><span style="background:var(--amber-bg); color:var(--amber); font-weight:600; font-size:10.5px; padding:2px 8px; border-radius:4px;">CHƯA CÀI ĐẶT</span>${pullBtn}</div>`;
           const intelScore = m.intelligence !== undefined ? m.intelligence : (isTier1 ? 68 : 56);
           const speedScore = m.speed_tps !== undefined ? m.speed_tps : (isTier1 ? 28 : 48);
           const vramScore = m.vram_gb !== undefined ? m.vram_gb : (isTier1 ? 5.8 : 3.6);
@@ -7235,32 +7430,32 @@ let wzIsProjectConfigured = false;
           if (isHeuristic) {
             benchmarkGridHtml = `
               <!-- BẢNG THÔNG SỐ ĐỘNG CƠ PHÂN TÍCH TĨNH (NON-LLM HEURISTIC) -->
-              <div style="margin-left:27px; display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px 14px;">
+              <div style="margin-left:27px; display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:12px; background:var(--bg-subtle); border:1px solid var(--border-main); border-radius:6px; padding:10px 14px;">
                 <div>
                   <div style="display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:4px;">
-                    <span style="color:#475569; font-weight:600;">Độ Phủ Quy Tắc AST:</span>
-                    <b style="color:#2563eb;">94% (OWASP/CWE)</b>
+                    <span style="color:var(--text-secondary); font-weight:600;">Độ Phủ Quy Tắc AST:</span>
+                    <b style="color:var(--info);">94% (OWASP/CWE)</b>
                   </div>
-                  <div style="background:#cbd5e1; border-radius:4px; height:7px; overflow:hidden;">
-                    <div style="background:linear-gradient(90deg, #3b82f6, #2563eb); width:94%; height:100%;"></div>
+                  <div style="background:var(--bg-raised); border-radius:4px; height:7px; overflow:hidden;">
+                    <div style="background:var(--info); width:94%; height:100%;"></div>
                   </div>
                 </div>
                 <div>
                   <div style="display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:4px;">
-                    <span style="color:#475569; font-weight:600;">Độ Trễ Phản Hồi:</span>
+                    <span style="color:var(--text-secondary); font-weight:600;">Độ Trễ Phản Hồi:</span>
                     <b style="color:#10b981;">&lt; 2 ms (Tức thì)</b>
                   </div>
-                  <div style="background:#cbd5e1; border-radius:4px; height:7px; overflow:hidden;">
+                  <div style="background:var(--bg-raised); border-radius:4px; height:7px; overflow:hidden;">
                     <div style="background:linear-gradient(90deg, #34d399, #059669); width:100%; height:100%;"></div>
                   </div>
                 </div>
                 <div>
                   <div style="display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:4px;">
-                    <span style="color:#475569; font-weight:600;">Tài Nguyên Sử Dụng:</span>
-                    <b style="color:#7c3aed;">0% GPU • 15 MB RAM</b>
+                    <span style="color:var(--text-secondary); font-weight:600;">Tài Nguyên Sử Dụng:</span>
+                    <b style="color:#e8edf3;">0% GPU • 15 MB RAM</b>
                   </div>
-                  <div style="background:#cbd5e1; border-radius:4px; height:7px; overflow:hidden;">
-                    <div style="background:linear-gradient(90deg, #a78bfa, #7c3aed); width:5%; height:100%;"></div>
+                  <div style="background:var(--bg-raised); border-radius:4px; height:7px; overflow:hidden;">
+                    <div style="background:linear-gradient(90deg, #a78bfa, #e8edf3); width:5%; height:100%;"></div>
                   </div>
                 </div>
               </div>
@@ -7269,25 +7464,25 @@ let wzIsProjectConfigured = false;
             // Dành cho LLM chuẩn Artificial Analysis
             benchmarkGridHtml = `
               <!-- BẢNG ĐIỂM BENCHMARK TRỰC QUAN (CHUẨN ARTIFICIAL ANALYSIS & PHẦN CỨNG THỰC TẾ) -->
-              <div style="margin-left:27px; display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px 14px;">
+              <div style="margin-left:27px; display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:12px; background:var(--bg-subtle); border:1px solid var(--border-main); border-radius:6px; padding:10px 14px;">
                 <!-- Metric 1: Intelligence Index (Thang chuẩn Artificial Analysis 0-100) -->
                 <div>
                   <div style="display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:4px;">
-                    <span style="color:#475569; font-weight:600;">Chỉ Số Trí Tuệ (Artificial Analysis):</span>
-                    <b style="color:#2563eb;">${intelScore}/100</b>
+                    <span style="color:var(--text-secondary); font-weight:600;">Chỉ Số Trí Tuệ (Artificial Analysis):</span>
+                    <b style="color:var(--info);">${intelScore}/100</b>
                   </div>
-                  <div style="background:#cbd5e1; border-radius:4px; height:7px; overflow:hidden;">
-                    <div style="background:linear-gradient(90deg, #3b82f6, #2563eb); width:${intelScore}%; height:100%;"></div>
+                  <div style="background:var(--bg-raised); border-radius:4px; height:7px; overflow:hidden;">
+                    <div style="background:var(--info); width:${intelScore}%; height:100%;"></div>
                   </div>
                 </div>
 
                 <!-- Metric 2: Speed (tokens/s thực tế trên băng thông bộ nhớ máy) -->
                 <div>
                   <div style="display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:4px;">
-                    <span style="color:#475569; font-weight:600;">Tốc Độ Suy Luận Thực Tế:</span>
+                    <span style="color:var(--text-secondary); font-weight:600;">Tốc Độ Suy Luận Thực Tế:</span>
                     <b style="color:#10b981;">${speedScore} t/s</b>
                   </div>
-                  <div style="background:#cbd5e1; border-radius:4px; height:7px; overflow:hidden;">
+                  <div style="background:var(--bg-raised); border-radius:4px; height:7px; overflow:hidden;">
                     <div style="background:linear-gradient(90deg, #34d399, #059669); width:${Math.min(100, Math.round((speedScore / 60) * 100))}%; height:100%;"></div>
                   </div>
                 </div>
@@ -7295,11 +7490,11 @@ let wzIsProjectConfigured = false;
                 <!-- Metric 3: Resource Requirement (VRAM weights + KV Cache) -->
                 <div>
                   <div style="display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:4px;">
-                    <span style="color:#475569; font-weight:600;">Chiếm Dụng Bộ Nhớ:</span>
-                    <b style="color:#7c3aed;">${vramScore > 0 ? vramScore + ' GB VRAM' : '1.5 GB RAM (CPU Mode)'}</b>
+                    <span style="color:var(--text-secondary); font-weight:600;">Chiếm Dụng Bộ Nhớ:</span>
+                    <b style="color:#e8edf3;">${vramScore > 0 ? vramScore + ' GB VRAM' : '1.5 GB RAM (CPU Mode)'}</b>
                   </div>
-                  <div style="background:#cbd5e1; border-radius:4px; height:7px; overflow:hidden;">
-                    <div style="background:linear-gradient(90deg, #a78bfa, #7c3aed); width:${vramScore > 0 ? Math.min(100, Math.round((vramScore / 8) * 100)) : 18}%; height:100%;"></div>
+                  <div style="background:var(--bg-raised); border-radius:4px; height:7px; overflow:hidden;">
+                    <div style="background:linear-gradient(90deg, #a78bfa, #e8edf3); width:${vramScore > 0 ? Math.min(100, Math.round((vramScore / 8) * 100)) : 18}%; height:100%;"></div>
                   </div>
                 </div>
               </div>
@@ -7307,22 +7502,22 @@ let wzIsProjectConfigured = false;
           }
 
           html += `
-            <label style="display:block; cursor:pointer; padding:12px 16px; border-radius:8px; background:${isChecked ? '#f0f9ff' : '#ffffff'}; border:2px solid ${isChecked ? '#2563eb' : '#e2e8f0'}; transition:all 0.2s;" onmouseover="if(!this.querySelector('input').checked) this.style.borderColor='#93c5fd'" onmouseout="if(!this.querySelector('input').checked) this.style.borderColor='#e2e8f0'">
+            <label style="display:block; cursor:pointer; padding:12px 16px; border-radius:8px; background:${isChecked ? 'var(--info-bg)' : 'var(--bg-card)'}; border:1.5px solid ${isChecked ? 'var(--info)' : 'var(--border-main)'}; transition:border-color 0.15s;" onmouseover="if(!this.querySelector('input').checked) this.style.borderColor='var(--border-strong)'" onmouseout="if(!this.querySelector('input').checked) this.style.borderColor='var(--border-main)'">
               <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
                 <div style="display:flex; align-items:center; gap:10px;">
-                  <input type="radio" name="wzModelRadio" value="${m.id}" ${isChecked ? 'checked' : ''} onchange="onWizardModelRadioChange('${m.id}')" style="width:17px; height:17px; cursor:pointer; accent-color:#2563eb;" />
+                  <input type="radio" name="wzModelRadio" value="${m.id}" ${isChecked ? 'checked' : ''} onchange="onWizardModelRadioChange('${m.id}')" style="width:17px; height:17px; cursor:pointer; accent-color:var(--info);" />
                   <div>
-                    <b style="color:#0f172a; font-size:14px;">${m.name}</b>
-                    <span style="font-family:monospace; font-size:11.5px; color:#64748b; margin-left:6px;">(${m.id})</span>
+                    <b style="color:var(--text-main); font-size:14px;">${m.name}</b>
+                    <span style="font-family:monospace; font-size:11.5px; color:var(--text-muted); margin-left:6px;">(${m.id})</span>
                   </div>
                 </div>
                 <div style="display:flex; gap:6px; align-items:center;">
                   ${readyBadge}
-                  ${m.badge ? `<span style="background:#dbeafe; color:#1e40af; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">${m.badge}</span>` : ''}
+                  ${m.badge ? `<span style="background:var(--info-bg); color:#9ecbff; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">${m.badge}</span>` : ''}
                 </div>
               </div>
 
-              <div style="font-size:12.5px; color:#475569; margin:8px 0 10px 27px; line-height:1.4;">
+              <div style="font-size:12.5px; color:var(--text-secondary); margin:8px 0 10px 27px; line-height:1.4;">
                 ${m.desc}
               </div>
 
@@ -7354,17 +7549,17 @@ let wzIsProjectConfigured = false;
         if (isAll) {
           adviceBox.innerHTML = `
             Tác tử AI nhận diện: Bạn đang kích hoạt chế độ <b style="color:#7e22ce;">TOÀN DIỆN: TẤT CẢ CÁC PHÂN HỆ</b> (Web + Mạng + Máy Chủ + Phần Cứng).
-            <br/>&rarr; Tần suất khuyến nghị đồng bộ: <b style="color:#1e40af;">Mỗi 6 giờ (21,600s)</b> nhằm kiểm soát toàn diện mọi bề mặt tấn công.
+            <br/>&rarr; Tần suất khuyến nghị đồng bộ: <b style="color:#9ecbff;">Mỗi 6 giờ (21,600s)</b> nhằm kiểm soát toàn diện mọi bề mặt tấn công.
           `;
         } else if (isMulti) {
           adviceBox.innerHTML = `
-            Tác tử AI nhận diện: Bạn đã chọn <b style="color:#2563eb;">${wzSelectedScopes.length} phân hệ an ninh tích hợp</b> (${wzSelectedScopes.join(', ')}).
-            <br/>&rarr; Tần suất tối ưu theo phân hệ nhạy cảm nhất: <b style="color:#1e40af;">${rec.default_label}</b>.
+            Tác tử AI nhận diện: Bạn đã chọn <b style="color:var(--info);">${wzSelectedScopes.length} phân hệ an ninh tích hợp</b> (${wzSelectedScopes.join(', ')}).
+            <br/>&rarr; Tần suất tối ưu theo phân hệ nhạy cảm nhất: <b style="color:#9ecbff;">${rec.default_label}</b>.
           `;
         } else if (rec) {
           adviceBox.innerHTML = `
             Tác tử AI nhận diện: Dự án thuộc phân hệ <b>${rec.scope_name}</b> (${rec.desc})
-            <br/>&rarr; Tần suất tự động quét ngầm tối ưu: <b style="color:#1e40af;">${rec.default_label}</b>.
+            <br/>&rarr; Tần suất tự động quét ngầm tối ưu: <b style="color:#9ecbff;">${rec.default_label}</b>.
           `;
         }
       }
@@ -7553,17 +7748,17 @@ let wzIsProjectConfigured = false;
       modal.id = 'pullModelModal';
       modal.style.cssText = 'position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(15,23,42,0.7); display:flex; align-items:center; justify-content:center; z-index:99999;';
       modal.innerHTML = `
-        <div style="background:#ffffff; width:520px; max-width:90%; border-radius:10px; padding:24px; box-shadow:0 20px 25px -5px rgba(0,0,0,0.3); border:1px solid #cbd5e1;">
+        <div style="background:var(--bg-card); width:520px; max-width:90%; border-radius:10px; padding:24px; box-shadow:0 20px 25px -5px rgba(0,0,0,0.3); border:1px solid var(--border-dark);">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-            <b style="font-size:16px; color:#0f172a;">⬇️ Đang Tải Mô Hình AI: <span style="color:#2563eb;">${modelId}</span></b>
-            <span id="pullPctBadge" style="background:#eff6ff; color:#1d4ed8; font-weight:700; font-size:12px; padding:3px 8px; border-radius:6px;">0%</span>
+            <b style="font-size:16px; color:var(--text-main);">Đang Tải Mô Hình AI: <span style="color:var(--info);">${modelId}</span></b>
+            <span id="pullPctBadge" style="background:var(--info-bg); color:var(--info); font-weight:700; font-size:12px; padding:3px 8px; border-radius:6px;">0%</span>
           </div>
-          <div style="background:#e2e8f0; height:10px; border-radius:6px; overflow:hidden; margin-bottom:14px;">
-            <div id="pullProgressBar" style="width:5%; height:100%; background:linear-gradient(90deg, #3b82f6, #2563eb); transition:width 0.3s;"></div>
+          <div style="background:var(--bg-raised); height:10px; border-radius:6px; overflow:hidden; margin-bottom:14px;">
+            <div id="pullProgressBar" style="width:5%; height:100%; background:var(--info); transition:width 0.3s;"></div>
           </div>
-          <div id="pullStatusText" style="font-family:monospace; font-size:12px; color:#475569; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px; height:80px; overflow-y:auto; margin-bottom:16px; white-space:pre-wrap;">Đang gửi yêu cầu tới dịch vụ Ollama...</div>
+          <div id="pullStatusText" style="font-family:monospace; font-size:12px; color:var(--text-secondary); background:var(--bg-subtle); border:1px solid var(--border-main); border-radius:6px; padding:10px; height:80px; overflow-y:auto; margin-bottom:16px; white-space:pre-wrap;">Đang gửi yêu cầu tới dịch vụ Ollama...</div>
           <div style="display:flex; justify-content:flex-end;">
-            <button id="pullCloseBtn" type="button" disabled style="background:#94a3b8; color:#ffffff; font-weight:600; padding:8px 18px; border:none; border-radius:6px; cursor:not-allowed;" onclick="document.body.removeChild(document.getElementById('pullModelModal'))">Đang Tải...</button>
+            <button id="pullCloseBtn" type="button" disabled style="background:var(--bg-raised); color:var(--text-muted); font-weight:600; padding:8px 18px; border:none; border-radius:6px; cursor:not-allowed;" onclick="document.body.removeChild(document.getElementById('pullModelModal'))">Đang Tải...</button>
           </div>
         </div>
       `;
@@ -7596,12 +7791,13 @@ let wzIsProjectConfigured = false;
               }
               if (pct) {
                 pct.textContent = '100% Hoàn Thành';
-                pct.style.background = '#dcfce7';
-                pct.style.color = '#15803d';
+                pct.style.background = 'var(--safe-bg)';
+                pct.style.color = 'var(--safe)';
               }
               if (btn) {
                 btn.disabled = false;
-                btn.style.background = '#15803d';
+                btn.style.background = 'var(--cta-bg)';
+                btn.style.color = 'var(--cta-text)';
                 btn.style.cursor = 'pointer';
                 btn.textContent = 'Đóng & Chọn Model Này';
                 btn.onclick = () => {
@@ -7663,7 +7859,7 @@ let wzIsProjectConfigured = false;
         langBox.innerHTML = "";
         (d.languages || []).forEach(l => {
           const sp = document.createElement("span");
-          sp.style.cssText = "background:#f1f5f9; color:#334155; border:1px solid #cbd5e1; padding:2px 8px; border-radius:4px; font-size:12px; font-weight:600;";
+          sp.style.cssText = "background:var(--bg-raised); color:var(--text-secondary); border:1px solid var(--border-dark); padding:2px 8px; border-radius:4px; font-size:12px; font-weight:600;";
           sp.textContent = l;
           langBox.appendChild(sp);
         });
@@ -7674,7 +7870,7 @@ let wzIsProjectConfigured = false;
         techsBox.innerHTML = "";
         (d.detected_techs || []).forEach(t => {
           const sp = document.createElement("span");
-          sp.style.cssText = "background:#e0f2fe; color:#0369a1; padding:2px 8px; border-radius:4px; font-size:12px; font-weight:600;";
+          sp.style.cssText = "background:var(--info-bg); color:var(--info); border:1px solid var(--info-border); padding:2px 8px; border-radius:4px; font-size:12px; font-weight:600;";
           sp.textContent = t;
           techsBox.appendChild(sp);
         });
@@ -7688,12 +7884,12 @@ let wzIsProjectConfigured = false;
         if (keys.length > 0) {
           keys.forEach(k => {
             const sp = document.createElement("span");
-            sp.style.cssText = "background:#fef3c7; color:#92400e; border:1px solid #fde68a; padding:2px 8px; border-radius:4px; font-size:12px; font-weight:700;";
+            sp.style.cssText = "background:var(--amber-bg); color:var(--amber); border:1px solid var(--amber-border); padding:2px 8px; border-radius:4px; font-size:12px; font-weight:700;";
             sp.textContent = k + ": " + rts[k];
             rtBox.appendChild(sp);
           });
         } else {
-          rtBox.innerHTML = `<span style="color:#64748b; font-size:12px;">Mặc định môi trường máy</span>`;
+          rtBox.innerHTML = `<span style="color:var(--text-muted); font-size:12px;">Mặc định môi trường máy</span>`;
         }
       }
 
@@ -7701,12 +7897,12 @@ let wzIsProjectConfigured = false;
       if (sinksBox) {
         if (d.sensitive_sinks && d.sensitive_sinks.length > 0) {
           sinksBox.innerHTML = d.sensitive_sinks.map(s => `
-            <div style="margin-bottom:3px; padding:3px 6px; background:#fff1f2; border-radius:3px; border-left:3px solid #e11d48;">
-              ${s}
+            <div style="margin-bottom:3px; padding:3px 6px; background:var(--danger-bg); color:var(--text-main); border-radius:3px; border-left:3px solid var(--danger);">
+              ${escapeHtml(s)}
             </div>
           `).join('');
         } else {
-          sinksBox.innerHTML = `<span style="color:#15803d; font-weight:600;">[OK] Không phát hiện hàm nhạy cảm nguy hiểm nào.</span>`;
+          sinksBox.innerHTML = `<span style="color:var(--safe); font-weight:600;">[OK] Không phát hiện hàm nhạy cảm nguy hiểm nào.</span>`;
         }
       }
 
@@ -7722,11 +7918,11 @@ let wzIsProjectConfigured = false;
       if (nextBtn) {
         nextBtn.disabled = false;
         nextBtn.dataset.enabled = "true";
-        nextBtn.style.background = "#2563eb";
+        nextBtn.style.background = "var(--cta-bg)";
+        nextBtn.style.color = "var(--cta-text)";
         nextBtn.style.cursor = "pointer";
         nextBtn.style.opacity = "1";
-        nextBtn.style.boxShadow = "0 6px 20px rgba(37,99,235,0.5)";
-        nextBtn.classList.add("progress-pulse");
+        nextBtn.style.boxShadow = "none";
         nextBtn.title = "Nhấn để tiếp tục tới bước Chọn Phân Hệ Phòng Thủ (Bước 3)";
         nextBtn.onclick = () => wizardGotoStep(3);
       }
@@ -7851,23 +8047,23 @@ let wzIsProjectConfigured = false;
             (ext.ips || []).forEach(ip => chips.push(`<span class="IocChip ip">IP: ${ip}</span>`));
             (ext.domains || []).forEach(dm => chips.push(`<span class="IocChip dom">Domain: ${dm}</span>`));
             (ext.sha256 || []).forEach(sh => chips.push(`<span class="IocChip hash">SHA: ${sh.slice(0,8)}...</span>`));
-            (ext.tactics || []).forEach(t => chips.push(`<span style="background:#fef3c7; color:#92400e; border:1px solid #fde68a; font-weight:700; font-size:11px; padding:2px 8px; border-radius:4px;">ATT&CK: ${t}</span>`));
+            (ext.tactics || []).forEach(t => chips.push(`<span style="background:var(--amber-bg); color:var(--amber); border:1px solid var(--amber-border); font-weight:700; font-size:11px; padding:2px 8px; border-radius:4px;">ATT&CK: ${t}</span>`));
 
             let gtSummaryHtml = '';
             if (d.has_ground_truth) {
-              gtSummaryHtml = `<div style="width:100%; margin-top:8px; padding-top:8px; border-top:1px dashed #cbd5e1; font-size:11.5px;">` +
-                `<span style="color:#15803d; font-weight:700;">TP Đúng: ${m.tp || 0}</span> &bull; ` +
-                `<span style="color:#b91c1c; font-weight:700;">FP Thừa: ${m.fp || 0}</span> &bull; ` +
-                `<span style="color:#b45309; font-weight:700;">FN Bỏ Sót: ${m.fn || 0}</span>` +
-                (d.false_positives && d.false_positives.length ? `<div style="color:#b91c1c; margin-top:3px;">[FP]: ${d.false_positives.join(', ')}</div>` : '') +
-                (d.false_negatives && d.false_negatives.length ? `<div style="color:#b45309; margin-top:2px;">[FN]: ${d.false_negatives.join(', ')}</div>` : '') +
+              gtSummaryHtml = `<div style="width:100%; margin-top:8px; padding-top:8px; border-top:1px solid var(--border-main); font-size:11.5px;">` +
+                `<span style="color:var(--safe); font-weight:700;">TP Đúng: ${m.tp || 0}</span> &bull; ` +
+                `<span style="color:var(--danger); font-weight:700;">FP Thừa: ${m.fp || 0}</span> &bull; ` +
+                `<span style="color:var(--amber); font-weight:700;">FN Bỏ Sót: ${m.fn || 0}</span>` +
+                (d.false_positives && d.false_positives.length ? `<div style="color:var(--danger); margin-top:3px;">[FP]: ${d.false_positives.join(', ')}</div>` : '') +
+                (d.false_negatives && d.false_negatives.length ? `<div style="color:var(--amber); margin-top:2px;">[FN]: ${d.false_negatives.join(', ')}</div>` : '') +
                 `</div>`;
             }
 
             if (chips.length > 0) {
               badgesContainer.innerHTML = chips.join(' ') + gtSummaryHtml;
             } else {
-              badgesContainer.innerHTML = `<span style="color:#64748b; font-size:12px;">Báo cáo ngữ cảnh chung (Không chứa chỉ số kỹ thuật độc hại).</span>` + gtSummaryHtml;
+              badgesContainer.innerHTML = `<span style="color:var(--text-muted); font-size:12px;">Báo cáo ngữ cảnh chung (Không chứa chỉ số kỹ thuật độc hại).</span>` + gtSummaryHtml;
             }
           }
 
@@ -7876,10 +8072,10 @@ let wzIsProjectConfigured = false;
             let highlighted = content.slice(0, 1500).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
             const ext = d.extracted_entities || {};
             (ext.cves || []).forEach(c => {
-              highlighted = highlighted.split(c).join(`<span style="background:#fee2e2; color:#b91c1c; font-weight:700; border-radius:2px; padding:0 2px;">${c}</span>`);
+              highlighted = highlighted.split(c).join(`<span style="background:var(--danger-bg); color:var(--danger); font-weight:700; border-radius:2px; padding:0 2px;">${c}</span>`);
             });
             (ext.ips || []).forEach(ip => {
-              highlighted = highlighted.split(ip).join(`<span style="background:#fef3c7; color:#b45309; font-weight:700; border-radius:2px; padding:0 2px;">${ip}</span>`);
+              highlighted = highlighted.split(ip).join(`<span style="background:var(--amber-bg); color:var(--amber); font-weight:700; border-radius:2px; padding:0 2px;">${ip}</span>`);
             });
             (ext.domains || []).forEach(dm => {
               highlighted = highlighted.split(dm).join(`<span style="background:#e0e7ff; color:#3730a3; font-weight:700; border-radius:2px; padding:0 2px;">${dm}</span>`);
@@ -7898,7 +8094,7 @@ let wzIsProjectConfigured = false;
         updateAgentLedStatus('offline');
       } finally {
         runBtn.disabled = false;
-        runBtn.textContent = '🚀 BẮT ĐẦU PHÂN TÍCH & ĐO ĐỘ CHÍNH XÁC AI';
+        runBtn.textContent = 'BẮT ĐẦU PHÂN TÍCH & ĐO ĐỘ CHÍNH XÁC AI';
       }
     }
 
@@ -7983,7 +8179,7 @@ let wzIsProjectConfigured = false;
         alert('Lỗi thẩm định bài báo: ' + e);
       } finally {
         btn.disabled = false;
-        btn.textContent = '💾 Lưu Vào Kho Bài Báo & Sinh Skill';
+        btn.textContent = 'Lưu Vào Kho Bài Báo & Sinh Skill';
       }
     }
 
@@ -8042,7 +8238,7 @@ let wzIsProjectConfigured = false;
       if (term) {
         const hwLabel = detectedSystemHardware ? detectedSystemHardware.gpu_name : 'GPU/CPU Cục Bộ';
         term.style.display = "block";
-        term.innerHTML = `<div style="color:#94a3b8;">[KHỞI TẠO] Tác tử AI Codebase Inspector đang đọc cây AST bằng mô hình: <b style="color:#38bdf8;">${chosenModel}</b> (${hwLabel})...</div>`;
+        term.innerHTML = `<div style="color:var(--text-muted);">[KHỞI TẠO] Tác tử AI Codebase Inspector đang đọc cây AST bằng mô hình: <b style="color:#38bdf8;">${chosenModel}</b> (${hwLabel})...</div>`;
       }
 
       // Vòng lặp tiến độ thời gian thực liên tục trong lúc Local LLM GPU suy luận
@@ -8137,7 +8333,7 @@ let wzIsProjectConfigured = false;
             langBox.innerHTML = "";
             (d.languages || []).forEach(l => {
               const sp = document.createElement("span");
-              sp.style.cssText = "background:#f1f5f9; color:#334155; border:1px solid #cbd5e1; padding:2px 8px; border-radius:4px; font-size:12px; font-weight:600;";
+              sp.style.cssText = "background:var(--bg-raised); color:var(--text-secondary); border:1px solid var(--border-dark); padding:2px 8px; border-radius:4px; font-size:12px; font-weight:600;";
               sp.textContent = l;
               langBox.appendChild(sp);
             });
@@ -8149,7 +8345,7 @@ let wzIsProjectConfigured = false;
             techsBox.innerHTML = "";
             (d.detected_techs || []).forEach(t => {
               const sp = document.createElement("span");
-              sp.style.cssText = "background:#e0f2fe; color:#0369a1; padding:2px 8px; border-radius:4px; font-size:12px; font-weight:600;";
+              sp.style.cssText = "background:var(--info-bg); color:var(--info); border:1px solid var(--info-border); padding:2px 8px; border-radius:4px; font-size:12px; font-weight:600;";
               sp.textContent = t;
               techsBox.appendChild(sp);
             });
@@ -8164,12 +8360,12 @@ let wzIsProjectConfigured = false;
             if (keys.length > 0) {
               keys.forEach(k => {
                 const sp = document.createElement("span");
-                sp.style.cssText = "background:#fef3c7; color:#92400e; border:1px solid #fde68a; padding:2px 8px; border-radius:4px; font-size:12px; font-weight:700;";
+                sp.style.cssText = "background:var(--amber-bg); color:var(--amber); border:1px solid var(--amber-border); padding:2px 8px; border-radius:4px; font-size:12px; font-weight:700;";
                 sp.textContent = k + ": " + rts[k];
                 rtBox.appendChild(sp);
               });
             } else {
-              rtBox.innerHTML = `<span style="color:#64748b; font-size:12px;">Mặc định môi trường máy</span>`;
+              rtBox.innerHTML = `<span style="color:var(--text-muted); font-size:12px;">Mặc định môi trường máy</span>`;
             }
           }
 
@@ -8178,12 +8374,12 @@ let wzIsProjectConfigured = false;
           if (sinksBox) {
             if (d.sensitive_sinks && d.sensitive_sinks.length > 0) {
               sinksBox.innerHTML = d.sensitive_sinks.map(s => `
-                <div style="margin-bottom:3px; padding:3px 6px; background:#fff1f2; border-radius:3px; border-left:3px solid #e11d48;">
-                  ${s}
+                <div style="margin-bottom:3px; padding:3px 6px; background:var(--danger-bg); color:var(--text-main); border-radius:3px; border-left:3px solid var(--danger);">
+                  ${escapeHtml(s)}
                 </div>
               `).join('');
             } else {
-              sinksBox.innerHTML = `<span style="color:#15803d; font-weight:600;">[OK] Không phát hiện hàm nhạy cảm nguy hiểm nào.</span>`;
+              sinksBox.innerHTML = `<span style="color:var(--safe); font-weight:600;">[OK] Không phát hiện hàm nhạy cảm nguy hiểm nào.</span>`;
             }
           }
 
@@ -8290,15 +8486,15 @@ let wzIsProjectConfigured = false;
       wzCurrentQueueFilter = filterMode;
       document.querySelectorAll('#wzQueueFilterButtons .wzFilterBtn').forEach(b => {
         b.classList.remove('active');
-        b.style.background = '#f1f5f9';
-        b.style.color = '#1e293b';
-        b.style.borderColor = '#cbd5e1';
+        b.style.background = 'var(--bg-raised)';
+        b.style.color = 'var(--text-secondary)';
+        b.style.borderColor = 'var(--border-dark)';
       });
       if (btnEl) {
         btnEl.classList.add('active');
-        btnEl.style.background = '#2563eb';
-        btnEl.style.color = '#ffffff';
-        btnEl.style.borderColor = '#1d4ed8';
+        btnEl.style.background = 'var(--cta-bg)';
+        btnEl.style.color = 'var(--cta-text)';
+        btnEl.style.borderColor = 'var(--cta-bg)';
       }
       applyWzQueueFilterVisibility();
     }
@@ -8323,35 +8519,35 @@ let wzIsProjectConfigured = false;
     }
 
     function renderArticleQueueItem(art, idx) {
-      const cveChips = (art.cves || []).map(c => `<span style="background:#fee2e2; color:#b91c1c; font-weight:700; padding:2px 6px; border-radius:4px; font-size:11px; margin-right:4px;">[${c}]</span>`).join("");
-      const ipChip = (art.sample_ips && art.sample_ips.length) ? `<span style="background:#f1f5f9; color:#475569; font-weight:600; padding:2px 6px; border-radius:4px; font-size:11px; margin-right:4px;">C2: ${art.sample_ips[0]}</span>` : "";
-      const riskColor = art.risk_level === "CRITICAL" ? "#b91c1c" : "#d97706";
-      const riskBg = art.risk_level === "CRITICAL" ? "#fef2f2" : "#fffbeb";
+      const cveChips = (art.cves || []).map(c => `<span style="background:var(--danger-bg); color:var(--danger); font-weight:700; padding:2px 6px; border-radius:4px; font-size:11px; margin-right:4px;">[${escapeHtml(c)}]</span>`).join("");
+      const ipChip = (art.sample_ips && art.sample_ips.length) ? `<span style="background:var(--bg-raised); color:var(--text-secondary); font-weight:600; padding:2px 6px; border-radius:4px; font-size:11px; margin-right:4px;">C2: ${escapeHtml(art.sample_ips[0])}</span>` : "";
+      const riskColor = art.risk_level === "CRITICAL" ? "var(--danger)" : "var(--amber)";
+      const riskBg = art.risk_level === "CRITICAL" ? "var(--danger-bg)" : "var(--amber-bg)";
       const seqStr = String(idx + 1).padStart(3, '0');
 
       return `
-        <div id="wzArtCard_${idx}" data-status="pending" style="background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; padding:12px 14px; transition:all 0.3s ease;">
+        <div id="wzArtCard_${idx}" data-status="pending" style="background:var(--bg-card); border:1px solid var(--border-main); border-radius:6px; padding:12px 14px; transition:all 0.3s ease;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; flex-wrap:wrap; gap:6px;">
             <div style="display:flex; align-items:center; gap:6px;">
-              <span style="font-family:monospace; font-weight:700; font-size:11px; color:#2563eb; background:#eff6ff; padding:2px 6px; border-radius:3px;">#${seqStr}</span>
-              <span style="font-size:11px; font-weight:700; background:#f8fafc; color:#1e293b; padding:2px 8px; border-radius:4px; border:1px solid #e2e8f0;">${art.source_name || 'CTI Feed'}</span>
-              <span style="font-size:11px; color:#64748b;">${art.published_date || ''}</span>
+              <span style="font-family:monospace; font-weight:700; font-size:11px; color:var(--info); background:var(--info-bg); padding:2px 6px; border-radius:3px;">#${seqStr}</span>
+              <span style="font-size:11px; font-weight:700; background:var(--bg-subtle); color:var(--text-main); padding:2px 8px; border-radius:4px; border:1px solid var(--border-main);">${art.source_name || 'CTI Feed'}</span>
+              <span style="font-size:11px; color:var(--text-muted);">${art.published_date || ''}</span>
               <span style="font-size:10.5px; font-weight:700; background:${riskBg}; color:${riskColor}; padding:2px 6px; border-radius:4px;">${art.risk_level || 'HIGH'}</span>
             </div>
-            <div id="wzArtBadge_${idx}" style="font-size:11px; font-weight:700; background:#f1f5f9; color:#64748b; padding:2px 8px; border-radius:4px; border:1px solid #cbd5e1;">
+            <div id="wzArtBadge_${idx}" style="font-size:11px; font-weight:700; background:var(--bg-raised); color:var(--text-muted); padding:2px 8px; border-radius:4px; border:1px solid var(--border-dark);">
               CHỜ XỬ LÝ
             </div>
           </div>
-          <div style="font-size:13px; font-weight:700; color:#0f172a; margin-bottom:6px; line-height:1.4;">
+          <div style="font-size:13px; font-weight:700; color:var(--text-main); margin-bottom:6px; line-height:1.4;">
             ${art.title}
           </div>
           <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:4px;">
             ${art.status === 'completed'
-              ? `${cveChips}${ipChip}<span style="font-size:11px; color:#15803d; font-weight:600;">${art.ioc_count || 0} chỉ số đã xác thực</span>`
-              : `<span style="font-size:11px; color:#94a3b8; font-style:italic;">Chưa phân tích (Đang chờ AI bóc tách IOC)</span>`
+              ? `${cveChips}${ipChip}<span style="font-size:11px; color:var(--safe); font-weight:600;">${art.ioc_count || 0} chỉ số đã xác thực</span>`
+              : `<span style="font-size:11px; color:var(--text-muted); font-style:italic;">Chưa phân tích (Đang chờ AI bóc tách IOC)</span>`
             }
           </div>
-          <div id="wzArtRules_${idx}" style="display:none; font-size:11.5px; color:#15803d; font-family:monospace; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:4px; padding:4px 8px; margin-top:6px;">
+          <div id="wzArtRules_${idx}" style="display:none; font-size:11.5px; color:var(--safe); font-family:monospace; background:var(--safe-bg); border:1px solid var(--safe-border); border-radius:4px; padding:4px 8px; margin-top:6px;">
             [+] Tích hợp Kỹ Năng Tác Tử: ${art.skills_summary || art.rules_summary || 'Kỹ năng phòng thủ tác tử'}
           </div>
         </div>
@@ -8558,7 +8754,7 @@ let wzIsProjectConfigured = false;
       if (articlesSection) articlesSection.style.display = "none";
       if (term) {
         term.style.display = "block";
-        term.innerHTML = `<div style="color:#94a3b8;">[KHỞI TẠO] Tác tử AI đang quét kho tình báo an ninh mạng theo phân hệ [${wzScopeId}]...</div>`;
+        term.innerHTML = `<div style="color:var(--text-muted);">[KHỞI TẠO] Tác tử AI đang quét kho tình báo an ninh mạng theo phân hệ [${wzScopeId}]...</div>`;
       }
 
       try {
@@ -8631,14 +8827,14 @@ let wzIsProjectConfigured = false;
               const badgeEl = document.getElementById(`wzArtBadge_${currentIdx}`);
               if (cardEl) {
                 cardEl.setAttribute("data-status", "processing");
-                cardEl.style.border = "2px solid #3b82f6";
-                cardEl.style.background = "#eff6ff";
+                cardEl.style.border = "1.5px solid var(--info)";
+                cardEl.style.background = "var(--info-bg)";
                 cardEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
               }
               if (badgeEl) {
-                badgeEl.style.background = "#dbeafe";
-                badgeEl.style.color = "#1d4ed8";
-                badgeEl.style.border = "1px solid #93c5fd";
+                badgeEl.style.background = "var(--info-bg)";
+                badgeEl.style.color = "var(--info)";
+                badgeEl.style.border = "1px solid var(--info-border)";
                 badgeEl.textContent = "ĐANG XỬ LÝ...";
               }
 
@@ -8670,13 +8866,13 @@ let wzIsProjectConfigured = false;
               setTimeout(() => {
                 if (cardEl) {
                   cardEl.setAttribute("data-status", "completed");
-                  cardEl.style.border = "1px solid #86efac";
-                  cardEl.style.background = "#ffffff";
+                  cardEl.style.border = "1px solid var(--safe-border)";
+                  cardEl.style.background = "var(--bg-card)";
                 }
                 if (badgeEl) {
-                  badgeEl.style.background = "#dcfce7";
-                  badgeEl.style.color = "#15803d";
-                  badgeEl.style.border = "1px solid #86efac";
+                  badgeEl.style.background = "var(--safe-bg)";
+                  badgeEl.style.color = "var(--safe)";
+                  badgeEl.style.border = "1px solid var(--safe-border)";
                   badgeEl.textContent = `ĐÃ XỬ LÝ (+${art.ioc_count} IOCs)`;
                 }
                 const rulesEl = document.getElementById(`wzArtRules_${currentIdx}`);
@@ -8725,7 +8921,7 @@ let wzIsProjectConfigured = false;
 
               const doneLine = document.createElement("div");
               doneLine.style.margin = "6px 0";
-              doneLine.style.color = "#c084fc";
+              doneLine.style.color = "var(--safe)";
               doneLine.style.fontWeight = "bold";
               doneLine.textContent = `[HOÀN TẤT HỌC CTI] Đã đọc xong toàn bộ ${total} bài báo đe dọa trực tiếp! Đang tổng hợp Gói Kỹ Năng Sống...`;
               if (term) {
@@ -8742,7 +8938,7 @@ let wzIsProjectConfigured = false;
           processNextArticle();
 
         } else {
-          if (term) term.innerHTML += `<div style="color:#ef4444;">[LỖI] Không thể quét CTI: ${d.message || 'Lỗi không xác định'}</div>`;
+          if (term) term.innerHTML += `<div style="color:var(--danger);">[LỖI] Không thể quét CTI: ${escapeHtml(d.message || 'Lỗi không xác định')}</div>`;
           if (runBtn) {
             runBtn.disabled = false;
             runBtn.textContent = "[ BẮT ĐẦU CÀO BÁO & TÍCH LŨY KỸ NĂNG LIVE ]";
@@ -8907,49 +9103,49 @@ let wzIsProjectConfigured = false;
 
   <!-- DIRECTORY BROWSER MODAL -->
   <div id="dirPickerModal" style="display:none; position:fixed; z-index:99999; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.65); backdrop-filter:blur(3px); align-items:center; justify-content:center;">
-    <div style="background:#ffffff; border-radius:10px; width:92%; max-width:700px; box-shadow:0 25px 50px -12px rgba(0,0,0,0.25); overflow:hidden; display:flex; flex-direction:column; max-height:85vh; border:1px solid #cbd5e1;">
+    <div style="background:var(--bg-card); border-radius:10px; width:92%; max-width:700px; box-shadow:0 25px 50px -12px rgba(0,0,0,0.25); overflow:hidden; display:flex; flex-direction:column; max-height:85vh; border:1px solid var(--border-dark);">
       <!-- Modal Header -->
-      <div style="padding:16px 20px; background:#f8fafc; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center;">
+      <div style="padding:16px 20px; background:var(--bg-subtle); border-bottom:1px solid var(--border-main); display:flex; justify-content:space-between; align-items:center;">
         <div>
-          <b style="font-size:15px; color:#0f172a;">DUYỆT VÀ CHỌN THƯ MỤC MÃ NGUỒN TRÊN MÁY TÍNH</b>
-          <div style="font-size:11.5px; color:#64748b; margin-top:2px;">Chọn bất kỳ thư mục dự án nào để hệ thống quét AST và đóng gói kỹ năng.</div>
+          <b style="font-size:15px; color:var(--text-main);">DUYỆT VÀ CHỌN THƯ MỤC MÃ NGUỒN TRÊN MÁY TÍNH</b>
+          <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">Chọn bất kỳ thư mục dự án nào để hệ thống quét AST và đóng gói kỹ năng.</div>
         </div>
-        <button type="button" onclick="closeDirectoryBrowserModal()" style="background:transparent; border:none; font-size:24px; color:#64748b; cursor:pointer; line-height:1;">&times;</button>
+        <button type="button" onclick="closeDirectoryBrowserModal()" style="background:transparent; border:none; font-size:24px; color:var(--text-muted); cursor:pointer; line-height:1;">&times;</button>
       </div>
 
       <!-- Drives & Shortcuts -->
-      <div style="padding:10px 20px; background:#f1f5f9; border-bottom:1px solid #e2e8f0; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-        <span style="font-size:11.5px; font-weight:700; color:#475569;">LỐI TẮT:</span>
+      <div style="padding:10px 20px; background:var(--bg-raised); border-bottom:1px solid var(--border-main); display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <span style="font-size:11.5px; font-weight:700; color:var(--text-secondary);">LỐI TẮT:</span>
         <div id="modalDrivesContainer" style="display:inline-flex; gap:6px;"></div>
-        <button type="button" class="CleanBtn" style="font-size:11px; padding:3px 10px; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; font-weight:600;" onclick="loadDirInModal('./target_projects')">
+        <button type="button" class="CleanBtn" style="font-size:11px; padding:3px 10px; background:var(--info-bg); color:var(--info); border:1px solid var(--info-border); font-weight:600;" onclick="loadDirInModal('./target_projects')">
           Target Projects
         </button>
-        <button type="button" class="CleanBtn" style="font-size:11px; padding:3px 10px; background:#ffffff; color:#334155; border:1px solid #cbd5e1; font-weight:600;" onclick="loadDirInModal('.')">
+        <button type="button" class="CleanBtn" style="font-size:11px; padding:3px 10px; background:var(--bg-card); color:var(--text-secondary); border:1px solid var(--border-dark); font-weight:600;" onclick="loadDirInModal('.')">
           Thư Mục Đồ Án
         </button>
       </div>
 
       <!-- Current Path Bar -->
-      <div style="padding:10px 20px; background:#ffffff; border-bottom:1px solid #e2e8f0; font-family:monospace; font-size:12px; color:#1e293b; display:flex; align-items:center; gap:8px;">
-        <span style="font-weight:700; color:#2563eb;">Đang ở:</span>
-        <input type="text" id="modalCurrentPathInp" style="flex:1; font-family:monospace; font-size:12px; padding:6px 10px; border:1px solid #cbd5e1; border-radius:4px;" />
+      <div style="padding:10px 20px; background:var(--bg-card); border-bottom:1px solid var(--border-main); font-family:monospace; font-size:12px; color:var(--text-main); display:flex; align-items:center; gap:8px;">
+        <span style="font-weight:700; color:var(--info);">Đang ở:</span>
+        <input type="text" id="modalCurrentPathInp" style="flex:1; font-family:monospace; font-size:12px; padding:6px 10px; border:1px solid var(--border-dark); border-radius:4px;" />
         <button type="button" class="CleanBtn" style="font-size:11.5px; padding:6px 12px;" onclick="loadDirInModal(document.getElementById('modalCurrentPathInp').value)">Đi Tới</button>
         <button type="button" id="modalParentBtn" class="CleanBtn" style="font-size:11.5px; padding:6px 12px;" onclick="navigateModalParent()">Thư Mục Cha &uarr;</button>
       </div>
 
       <!-- Folder List Grid -->
-      <div id="modalFolderList" style="flex:1; overflow-y:auto; padding:14px 20px; min-height:220px; max-height:360px; background:#ffffff;">
-        <div style="color:#64748b; font-size:13px; text-align:center; padding:20px;">Đang tải danh sách thư mục...</div>
+      <div id="modalFolderList" style="flex:1; overflow-y:auto; padding:14px 20px; min-height:220px; max-height:360px; background:var(--bg-card);">
+        <div style="color:var(--text-muted); font-size:13px; text-align:center; padding:20px;">Đang tải danh sách thư mục...</div>
       </div>
 
       <!-- Modal Footer Actions -->
-      <div style="padding:12px 20px; background:#f8fafc; border-top:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-        <button type="button" class="CleanBtn" style="background:#ffffff; color:#334155; font-weight:600; padding:8px 14px; border:1px solid #cbd5e1; font-size:12px;" onclick="triggerHtml5PickerInsideModal()">
+      <div style="padding:12px 20px; background:var(--bg-subtle); border-top:1px solid var(--border-main); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <button type="button" class="CleanBtn" style="background:var(--bg-card); color:var(--text-secondary); font-weight:600; padding:8px 14px; border:1px solid var(--border-dark); font-size:12px;" onclick="triggerHtml5PickerInsideModal()">
           [ Mở Hộp Thoại File Của Trình Duyệt ]
         </button>
         <div style="display:flex; gap:10px;">
           <button type="button" class="CleanBtn" style="padding:8px 16px; font-size:13px;" onclick="closeDirectoryBrowserModal()">Hủy</button>
-          <button type="button" class="CleanBtn btn-primary" style="padding:8px 24px; font-weight:700; background:#2563eb; color:#ffffff; font-size:13px; border:none; border-radius:4px; cursor:pointer;" onclick="confirmSelectedModalDir()">
+          <button type="button" class="CleanBtn btn-primary" style="padding:8px 24px; font-weight:700; background:#f1f5f9; color:#0b0d10; font-size:13px; border:none; border-radius:4px; cursor:pointer;" onclick="confirmSelectedModalDir()">
             [ CHỌN THƯ MỤC NÀY ]
           </button>
         </div>
@@ -9530,13 +9726,14 @@ def _format_firewall_bridge_report(fw_res: Dict[str, Any]) -> str:
 
 
 def _get_active_project_stack_context() -> Dict[str, Any]:
-    """Đọc cấu hình ngăn xếp & phiên bản runtime của dự án mục tiêu hiện tại."""
+    """Đọc cấu hình ngăn xếp & phiên bản runtime của dự án mục tiêu hiện tại (tự động quét bù nếu thiếu)."""
     scope_id = "SCOPE_ALL"
     detected_techs: List[str] = []
     runtime_versions: Dict[str, str] = {}
     if ACTIVE_TARGET_PROJECT:
+        proj_p = Path(ACTIVE_TARGET_PROJECT)
         try:
-            cfg_p = Path(ACTIVE_TARGET_PROJECT) / ".cti_defense.json"
+            cfg_p = proj_p / ".cti_defense.json"
             if cfg_p.exists():
                 cdata = json.loads(cfg_p.read_text(encoding="utf-8"))
                 scope_id = str(cdata.get("scope_id") or "SCOPE_ALL")
@@ -9544,6 +9741,19 @@ def _get_active_project_stack_context() -> Dict[str, Any]:
                 runtime_versions = dict(cdata.get("runtime_versions") or {})
         except Exception:
             pass
+        if (not detected_techs or not runtime_versions) and proj_p.exists():
+            try:
+                from apply_to_project import detect_project_scope
+                from wizard_api_service import extract_project_runtime_versions
+                auto_scope, auto_techs = detect_project_scope(proj_p)
+                if not detected_techs and auto_techs:
+                    detected_techs = list(auto_techs)
+                if scope_id == "SCOPE_ALL" and auto_scope:
+                    scope_id = auto_scope
+                if not runtime_versions:
+                    runtime_versions = extract_project_runtime_versions(proj_p)
+            except Exception:
+                pass
     parts: List[str] = []
     if runtime_versions:
         parts.extend(f"{k} {v}" for k, v in list(runtime_versions.items())[:8])
@@ -10309,6 +10519,14 @@ def api_get_master_defense_matrix(scope: str = "SCOPE_ALL"):
 @app.get("/api/defense/skill/export")
 def api_export_skill_md(scope: str = "SCOPE_WEB"):
     from fastapi.responses import Response
+    if ACTIVE_TARGET_PROJECT:
+        active_skill_path = Path(ACTIVE_TARGET_PROJECT) / "SKILL.md"
+        if active_skill_path.exists():
+            return Response(
+                content=active_skill_path.read_text(encoding="utf-8", errors="ignore"),
+                media_type="text/markdown; charset=utf-8",
+                headers={"Content-Disposition": "attachment; filename=SKILL.md"}
+            )
     master_suite_path = Path(__file__).resolve().parent.parent / "skills" / "agentic-defense-master-web-suite" / "SKILL.md"
     if (scope in ["SCOPE_WEB", "SCOPE_ALL", ""]) and master_suite_path.exists():
         return Response(
@@ -10726,8 +10944,8 @@ def _run_ollama_pull(model_name: str):
 def api_pull_model(req: PullModelReq):
     import threading
     m = req.model_name.strip()
-    if not m:
-        return {"status": "error", "message": "Tên mô hình không hợp lệ."}
+    if not m or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,80}", m):
+        return {"status": "error", "message": "Tên mô hình không hợp lệ (chỉ chấp nhận ký tự chữ, số, '.', '_', ':', '/', '-')."}
     if m in ACTIVE_PULL_TASKS and ACTIVE_PULL_TASKS[m]["status"] == "pulling":
         return {"status": "pulling", "message": "Mô hình đang được tải trong tiến trình nền."}
     t = threading.Thread(target=_run_ollama_pull, args=(m,), daemon=True)
@@ -11495,19 +11713,6 @@ def api_get_project_context(target: str = Query("")):
             }
             is_configured = True
 
-    # Đồng bộ lưu lại nếu đã bảo vệ
-    if is_configured and cfg_data:
-        saved_sec = cfg_data.get("scan_interval_sec") or 21600
-        if int(saved_sec) >= 10:
-            server_daemon.update_config(interval_sec=int(saved_sec))
-        record_project_configuration(
-            target_path=p,
-            scope_id=cfg_data.get("scope_id", "SCOPE_WEB"),
-            scope_name=cfg_data.get("scope_name", "Scope A: Web & API Layer"),
-            skill_name=cfg_data.get("skill_name", "agentic-defense-master-web-suite"),
-            scan_interval_sec=int(saved_sec)
-        )
-            
     detected_techs: List[str] = []
     detected_runtime_versions: Dict[str, str] = {}
     try:
@@ -11517,6 +11722,21 @@ def api_get_project_context(target: str = Query("")):
         detected_runtime_versions = extract_project_runtime_versions(p)
     except Exception:
         pass
+
+    # Đồng bộ lưu lại nếu đã bảo vệ (giữ nguyên detected_techs & runtime_versions)
+    if is_configured and cfg_data:
+        saved_sec = cfg_data.get("scan_interval_sec") or 21600
+        if int(saved_sec) >= 10:
+            server_daemon.update_config(interval_sec=int(saved_sec))
+        record_project_configuration(
+            target_path=p,
+            scope_id=cfg_data.get("scope_id", "SCOPE_WEB"),
+            scope_name=cfg_data.get("scope_name", "Scope A: Web & API Layer"),
+            skill_name=cfg_data.get("skill_name", "agentic-defense-master-web-suite"),
+            scan_interval_sec=int(saved_sec),
+            detected_techs=detected_techs or cfg_data.get("detected_techs"),
+            runtime_versions=detected_runtime_versions or cfg_data.get("runtime_versions"),
+        )
 
     return {
         "target_path": str(p),
@@ -11785,6 +12005,97 @@ def api_trigger_scan():
     return server_daemon.get_status()
 
 
+@app.get("/api/system/kpi-summary")
+def api_get_kpi_summary():
+    """Trả về bộ chỉ số KPI & trạng thái công cụ hệ thống thực tế từ SQLite, Ollama và dự án đích."""
+    import socket
+    import urllib.request as _ureq
+
+    db_path = SANDBOX_DIR / "cti_multi_source_archive.sqlite"
+    total_articles = 0
+    completed_articles = 0
+    pending_articles = 0
+    processing_articles = 0
+    malicious_iocs = 0
+    total_iocs = 0
+    ai_rules_count = 0
+    total_rules_count = 0
+    if db_path.exists():
+        try:
+            with sqlite3.connect(db_path) as conn:
+                total_articles = conn.execute("SELECT COUNT(*) FROM articles_archive").fetchone()[0]
+                completed_articles = conn.execute("SELECT COUNT(*) FROM articles_archive WHERE status = 'completed'").fetchone()[0]
+                pending_articles = conn.execute("SELECT COUNT(*) FROM articles_archive WHERE status = 'pending'").fetchone()[0]
+                processing_articles = conn.execute("SELECT COUNT(*) FROM articles_archive WHERE status = 'processing'").fetchone()[0]
+                total_iocs = conn.execute("SELECT COUNT(*) FROM ioc_knowledge_base").fetchone()[0]
+                malicious_iocs = conn.execute("SELECT COUNT(*) FROM ioc_knowledge_base WHERE is_malicious = 1").fetchone()[0]
+                try:
+                    total_rules_count = conn.execute("SELECT COUNT(*) FROM learned_skill_rules").fetchone()[0]
+                    ai_rules_count = conn.execute("SELECT COUNT(*) FROM learned_skill_rules WHERE is_ai_generated = 1").fetchone()[0]
+                except Exception:
+                    pass
+        except Exception:
+            pass
+
+    trust_score = None
+    if ACTIVE_TARGET_PROJECT:
+        proj_p = Path(ACTIVE_TARGET_PROJECT)
+        for cand in [
+            proj_p / "defense_skills",
+            ROOT_PROJECT_DIR / "skills",
+        ]:
+            if cand.exists():
+                for tb in sorted(cand.glob("*/references/trust_score_breakdown.json")):
+                    try:
+                        td = json.loads(tb.read_text(encoding="utf-8"))
+                        if td.get("trust_score") is not None:
+                            trust_score = float(td["trust_score"])
+                            break
+                    except Exception:
+                        pass
+            if trust_score is not None:
+                break
+
+    def _port_open(port: int) -> bool:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.35):
+                return True
+        except Exception:
+            return False
+
+    ollama_ready = False
+    try:
+        with _ureq.urlopen("http://127.0.0.1:11434/api/tags", timeout=0.6) as resp:
+            raw = json.loads(resp.read().decode("utf-8", errors="ignore") or "{}")
+            ollama_ready = bool(raw.get("models"))
+    except Exception:
+        ollama_ready = False
+
+    return {
+        "total_articles": total_articles,
+        "completed_articles": completed_articles,
+        "pending_articles": pending_articles,
+        "processing_articles": processing_articles,
+        "total_iocs": total_iocs,
+        "malicious_iocs": malicious_iocs,
+        "total_rules_count": total_rules_count,
+        "ai_synthesized_rules": ai_rules_count,
+        "trust_score": trust_score,
+        "blocked_attacks": len(getattr(live_orchestrator, "blocked_attacks_log", []) or []),
+        "active_project_name": Path(ACTIVE_TARGET_PROJECT).name if ACTIVE_TARGET_PROJECT else "",
+        "active_project_path": ACTIVE_TARGET_PROJECT or "",
+        "tools": {
+            "ollama": ollama_ready,
+            "waf_proxy": _port_open(getattr(live_orchestrator, "waf_port", 8766)),
+            "sqlite_db": db_path.exists(),
+            "fail_closed": True,
+            "skill_sync": bool(ACTIVE_TARGET_PROJECT and (Path(ACTIVE_TARGET_PROJECT) / "SKILL.md").exists()),
+            "benchmark": _port_open(8780),
+        },
+        "hostname": os.environ.get("COMPUTERNAME", "LocalHost"),
+    }
+
+
 @app.on_event("startup")
 def _start_247_daemon_on_boot() -> None:
     db_path = SANDBOX_DIR / "cti_multi_source_archive.sqlite"
@@ -11798,15 +12109,6 @@ def _start_247_daemon_on_boot() -> None:
         live_orchestrator.start_live_waf_proxy()
     except Exception as e:
         print(f"[STARTUP] Lỗi khởi động live orchestrator: {e}")
-
-    try:
-        db_path = SANDBOX_DIR / "cti_multi_source_archive.sqlite"
-        if db_path.exists():
-            with sqlite3.connect(db_path) as conn:
-                conn.execute("UPDATE articles_archive SET status = 'pending' WHERE status = 'processing'")
-                conn.commit()
-    except Exception:
-        pass
 
     server_daemon.start_worker()
 

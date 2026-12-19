@@ -66,27 +66,31 @@ class LiveDefenseOrchestrator:
             ).fetchall()]
             total_articles = conn.execute("SELECT count(*) FROM articles_archive").fetchone()[0]
 
-        mal_ips = list(dict.fromkeys([r["ioc_value"] for r in rows if r["ioc_type"] == "IP" and r["is_malicious"]]))
+        from skill_bundle_packager import _is_safe_blockable_c2_ip
+
+        raw_mal_ips = list(dict.fromkeys([r["ioc_value"] for r in rows if r["ioc_type"] == "IP" and r["is_malicious"]]))
+        mal_ips = [ip for ip in raw_mal_ips if _is_safe_blockable_c2_ip(ip)]
         mal_doms = list(dict.fromkeys([r["ioc_value"] for r in rows if r["ioc_type"] == "DOMAIN" and r["is_malicious"]]))
         cves = list(dict.fromkeys([r["ioc_value"] for r in rows if r["ioc_type"] == "CVE"]))
         shas = list(dict.fromkeys([r["ioc_value"] for r in rows if r["ioc_type"] == "SHA256"]))
         md5s = list(dict.fromkeys([r["ioc_value"] for r in rows if r["ioc_type"] == "MD5"]))
         all_hashes = shas + md5s
 
-        # 1. WINDOWS DEFENDER FIREWALL (netsh batch)
+        # 1. WINDOWS DEFENDER FIREWALL (netsh batch — Fail-Closed IP validation)
         fw_dir = self.defense_dir / "windows_firewall"
         netsh_lines = [
             "@echo off",
             ":: SCRIPT DONG BO TUONG LUA WINDOWS DEFENDER CHUAN SOC ENTERPRISE",
-            f":: Tong hop {len(mal_ips)} IP C2 nguy hai tu he thong CTI Autonomous Agent",
+            f":: Tong hop {len(mal_ips)} IP C2 nguy hai da loc Fail-Closed tu he thong CTI Autonomous Agent",
             f":: Thoi gian bien dich: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
             "",
             "echo [CTI AGENT] Dang ap dung quy tac chan ket noi outbound/inbound toi C2 Servers...",
         ]
         for ip in mal_ips:
-            rule_name = f"CTI_BLOCK_{ip.replace('.', '_')}"
-            netsh_lines.append(f'netsh advfirewall firewall add rule name="{rule_name}" dir=out action=block remoteip={ip} >nul')
-            netsh_lines.append(f'netsh advfirewall firewall add rule name="{rule_name}" dir=in action=block remoteip={ip} >nul')
+            clean_ip = ip.replace("[.]", ".").replace("(.)", ".").strip()
+            rule_name = f"CTI_BLOCK_{clean_ip.replace('.', '_').replace(':', '_')}"
+            netsh_lines.append(f'netsh advfirewall firewall add rule name="{rule_name}" dir=out action=block remoteip={clean_ip} >nul')
+            netsh_lines.append(f'netsh advfirewall firewall add rule name="{rule_name}" dir=in action=block remoteip={clean_ip} >nul')
         netsh_lines.append('echo [CTI AGENT] Hoan tat ap dung rule Windows Defender Firewall!')
         (fw_dir / "apply_firewall.bat").write_text("\n".join(netsh_lines), encoding="utf-8")
 
@@ -95,7 +99,8 @@ class LiveDefenseOrchestrator:
             "echo [CTI AGENT] Dang go bo toan bo quy tac thu nghiem CTI_BLOCK_*...",
         ]
         for ip in mal_ips:
-            rule_name = f"CTI_BLOCK_{ip.replace('.', '_')}"
+            clean_ip = ip.replace("[.]", ".").replace("(.)", ".").strip()
+            rule_name = f"CTI_BLOCK_{clean_ip.replace('.', '_').replace(':', '_')}"
             rollback_lines.append(f'netsh advfirewall firewall delete rule name="{rule_name}" >nul 2>&1')
         rollback_lines.append('echo [CTI AGENT] Da go bo toan bo rule thu nghiem khoi Windows Defender Firewall!')
         (fw_dir / "rollback_firewall.bat").write_text("\n".join(rollback_lines), encoding="utf-8")

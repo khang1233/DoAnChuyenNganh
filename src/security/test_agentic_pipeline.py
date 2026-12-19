@@ -751,3 +751,162 @@ def test_llm_synthesized_skill_rule_persists_and_eliminates_hardcoded_boilerplat
         assert (bundle / "examples" / "patched_secure_sample.py").exists()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_scrape_url_ssrf_guard(monkeypatch):
+    import socket
+    import cti_crawler_service
+
+    blocked_urls = [
+        "http://127.0.0.1:8765/api/system/kpi-summary",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://localhost:11434/api/tags",
+        "http://internal-host.local/admin",
+        "http://service.internal/secret",
+        "file:///etc/passwd",
+        "ftp://example.com/file.txt",
+        "http://10.0.0.1/status",
+    ]
+    for bad in blocked_urls:
+        ok, _ = cti_crawler_service._is_safe_public_scrape_url(bad)
+        assert not ok, f"SSRF guard must block {bad}"
+
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda host, port, *a, **kw: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))],
+    )
+    ok_pub, _ = cti_crawler_service._is_safe_public_scrape_url("https://thehackernews.com/2026/01/sample.html")
+    assert ok_pub is True
+
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda host, port, *a, **kw: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443))],
+    )
+    ok_rebind, _ = cti_crawler_service._is_safe_public_scrape_url("https://rebind.example.test/")
+    assert ok_rebind is False
+
+
+def test_orchestrator_firewall_fail_closed_filters_protected_ips(monkeypatch):
+    import sqlite3
+    import live_defense_orchestrator
+
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        test_db = tmp / "fw_test.sqlite"
+        with sqlite3.connect(test_db) as conn:
+            conn.execute("""
+                CREATE TABLE articles_archive (
+                    article_id TEXT PRIMARY KEY,
+                    title TEXT,
+                    source_name TEXT
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE ioc_knowledge_base (
+                    ioc_value TEXT,
+                    ioc_type TEXT,
+                    reputation_score REAL,
+                    is_malicious INTEGER,
+                    source_title TEXT
+                )
+            """)
+            for ip in ("8.8.8.8", "1.1.1.1", "127.0.0.1", "192.168.1.5", "45.154.255.89", "91.210.109[.]118"):
+                conn.execute(
+                    "INSERT INTO ioc_knowledge_base VALUES (?, 'IP', 95.0, 1, 'Test Report')",
+                    (ip,),
+                )
+            conn.commit()
+
+        monkeypatch.setattr(live_defense_orchestrator, "DB_PATH", test_db)
+        monkeypatch.setattr(live_defense_orchestrator, "DEFENSE_DIR", tmp / "defense")
+        orch = live_defense_orchestrator.LiveDefenseOrchestrator()
+        orch.compile_and_sync_all_defense_engines(trigger_source="PYTEST_FW_GUARD")
+
+        fw_bat = (tmp / "defense" / "windows_firewall" / "apply_firewall.bat").read_text(encoding="utf-8")
+        rb_bat = (tmp / "defense" / "windows_firewall" / "rollback_firewall.bat").read_text(encoding="utf-8")
+        for script_txt in (fw_bat, rb_bat):
+            for protected in ("8.8.8.8", "1.1.1.1", "127.0.0.1", "192.168.1.5"):
+                assert protected not in script_txt, f"Must never write {protected} into firewall script"
+            assert "CTI_BLOCK_45_154_255_89" in script_txt
+            assert "CTI_BLOCK_91_210_109_118" in script_txt
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_record_project_configuration_preserves_detected_stack(monkeypatch):
+    import json
+    import live_dashboard_app
+
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        orig_active = live_dashboard_app.ACTIVE_TARGET_PROJECT
+        monkeypatch.setattr(live_dashboard_app, "SANDBOX_DIR", tmp / "sandbox")
+        (tmp / "sandbox").mkdir(parents=True, exist_ok=True)
+        proj = tmp / "my_web_app"
+        proj.mkdir()
+
+        live_dashboard_app.record_project_configuration(
+            target_path=proj,
+            scope_id="SCOPE_WEB",
+            scope_name="Web & API Layer",
+            skill_name="agentic-defense-master-web-suite",
+            scan_interval_sec=21600,
+            detected_techs=["Python", "FastAPI", "React"],
+            runtime_versions={"Python": "3.11.9", "React": "19.2.8"},
+        )
+        # Subsequent refresh omits detected_techs & runtime_versions -> must preserve
+        live_dashboard_app.record_project_configuration(
+            target_path=proj,
+            scope_id="SCOPE_WEB",
+            scope_name="Web & API Layer",
+            skill_name="agentic-defense-master-web-suite",
+            scan_interval_sec=900,
+        )
+        saved = json.loads((proj / ".cti_defense.json").read_text(encoding="utf-8"))
+        assert saved["scan_interval_sec"] == 900
+        assert saved["detected_techs"] == ["Python", "FastAPI", "React"]
+        assert saved["runtime_versions"] == {"Python": "3.11.9", "React": "19.2.8"}
+        live_dashboard_app.ACTIVE_TARGET_PROJECT = orig_active
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_api_pull_model_rejects_flag_and_shell_injection():
+    import live_dashboard_app
+
+    for bad_name in ("--version", "-h", "qwen2.5:7b;whoami", "foo && calc", "../evil", ""):
+        res = live_dashboard_app.api_pull_model(live_dashboard_app.PullModelReq(model_name=bad_name))
+        assert res["status"] == "error", f"Must reject unsafe model name: {bad_name!r}"
+
+
+def test_api_kpi_summary_returns_live_schema(monkeypatch):
+    import sqlite3
+    import live_dashboard_app
+
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        sb = tmp / "sb"
+        sb.mkdir()
+        db_file = sb / "cti_multi_source_archive.sqlite"
+        with sqlite3.connect(db_file) as conn:
+            conn.execute("CREATE TABLE articles_archive (article_id TEXT PRIMARY KEY, status TEXT)")
+            conn.execute("INSERT INTO articles_archive VALUES ('a1', 'completed'), ('a2', 'pending')")
+            conn.execute("CREATE TABLE ioc_knowledge_base (ioc_value TEXT, is_malicious INTEGER)")
+            conn.execute("INSERT INTO ioc_knowledge_base VALUES ('45.154.255.89', 1), ('8.8.8.8', 0)")
+            conn.execute("CREATE TABLE learned_skill_rules (rule_id TEXT PRIMARY KEY, is_ai_generated INTEGER)")
+            conn.execute("INSERT INTO learned_skill_rules VALUES ('r1', 1)")
+            conn.commit()
+        monkeypatch.setattr(live_dashboard_app, "SANDBOX_DIR", sb)
+        data = live_dashboard_app.api_get_kpi_summary()
+        assert data["total_articles"] == 2
+        assert data["completed_articles"] == 1
+        assert data["pending_articles"] == 1
+        assert data["total_iocs"] == 2
+        assert data["malicious_iocs"] == 1
+        assert data["ai_synthesized_rules"] == 1
+        assert "tools" in data and isinstance(data["tools"], dict)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
