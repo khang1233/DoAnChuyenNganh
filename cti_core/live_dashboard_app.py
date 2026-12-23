@@ -6873,7 +6873,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     }
 
     async function resetProjectDefense() {
-      if (!confirm("Bạn có chắc chắn muốn đặt lại cấu hình phòng thủ để quét lại dự án từ đầu không?")) return;
+      if (!confirm("Bạn có chắc chắn muốn đặt lại dự án từ đầu không? Toàn bộ bài báo cũ, IOC, lịch sử phân tích và luật AI trong CSDL sẽ được giải phóng sạch về 0 để quét mới hoàn toàn.")) return;
       try {
         try {
           localStorage.removeItem('cti_configured_' + wzTarget);
@@ -11866,7 +11866,7 @@ def api_reset_project(req: TargetRequest):
             with sqlite3.connect(db_path) as conn:
                 conn.execute("DELETE FROM project_defense_registry WHERE lower(replace(target_path, '\\', '/')) = ?", (norm_p,))
                 conn.execute("UPDATE project_defense_registry SET is_configured = 0 WHERE target_path = ?", (str(p),))
-                conn.execute("UPDATE articles_archive SET status = 'pending', processing_time_sec = 0, last_analyzed_at = NULL")
+                conn.execute("DELETE FROM articles_archive")
                 conn.execute("DELETE FROM ioc_knowledge_base")
                 conn.execute("DELETE FROM ai_analysis_runs")
                 try:

@@ -862,11 +862,14 @@ def compute_scope_relevance(scope_id: str, title: str, content: str) -> int:
 
     if scope_id == "SCOPE_WEB":
         primary_techs = [
-            "php", "laravel", "magento", "wordpress", "apache", "nginx",
+            "php", "laravel", "magento", "wordpress", "drupal", "joomla", "typo3", "vbulletin",
+            "apache", "nginx", "iis", "tomcat", "jetty", "confluence", "sharepoint",
             "sql", "mysql", "postgres", "sqlite", "injection", "sqli",
-            "rce", "xss", "ssrf", "web shell", "webshell", "file upload",
-            "deserialization", "struts", "roller", "fastapi", "django", "flask",
-            "express", "nodejs", "node.js", "javascript"
+            "rce", "xss", "ssrf", "csrf", "ssti", "xxe", "web shell", "webshell", "file upload",
+            "path traversal", "directory traversal", "authentication bypass", "command injection",
+            "deserialization", "struts", "roller", "fastapi", "django", "flask", "spring", "rails",
+            "express", "nodejs", "node.js", "javascript", "next.js", "nextjs", "react", "graphql",
+            "oauth", "oidc", "jwt", "saml", "rest api", "api", "mail"
         ]
         for tech in primary_techs:
             if tech in t:
@@ -985,8 +988,8 @@ def wizard_crawl_scope(
         min_date = (now_dt - timedelta(days=365 * years_val)).strftime("%Y-%m-%d")
         target_margin_date = (now_dt - timedelta(days=max(30, 365 * years_val - 45))).strftime("%Y-%m-%d")
         min_window_count, min_scope_count = 35, 15
-        cap_thn = 120 if years_val <= 1 else 200
-        cap_cisa = 100 if years_val <= 1 else 180
+        cap_thn = 150 if years_val <= 1 else 450
+        cap_cisa = 120 if years_val <= 1 else 350
         history_label = f"{years_val} nam"
 
     # Kiểm tra số bài hiện có trong DB thuộc mốc thời gian người dùng chọn
