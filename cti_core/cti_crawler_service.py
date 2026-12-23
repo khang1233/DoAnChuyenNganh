@@ -1740,7 +1740,8 @@ def get_archived_articles(source_filter: str = "ALL", keyword: str = "", min_dat
         if "[PHÁT HIỆN NGỮ CẢNH TẤN CÔNG]" in content_txt:
             continue
         sort_ts = r["sort_ts"] or _normalize_date_to_iso(r["published_date"])
-        if min_date and str(sort_ts)[:10] < str(min_date)[:10]:
+        # Cảnh báo OSV.dev khớp trực tiếp phiên bản gói đang cài trong dự án luôn còn hiệu lực bất kể năm công bố
+        if min_date and r["source_name"] != "OSV.dev" and str(sort_ts)[:10] < str(min_date)[:10]:
             continue
         ioc_counts = _count_real_iocs(content_txt)
         is_hist = bool(r["is_historical"])

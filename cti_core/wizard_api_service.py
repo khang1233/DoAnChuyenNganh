@@ -1167,10 +1167,10 @@ def wizard_crawl_scope(
         art = conn.execute("SELECT * FROM articles_archive WHERE article_id = ?", (best_art_id,)).fetchone() if best_art_id else None
         art_dict = dict(art) if art else {}
 
-        # Lấy toàn bộ bài báo trong mốc thời gian lọc (sort_ts >= min_date)
+        # Lấy toàn bộ bài báo trong mốc thời gian lọc + luôn kèm OSV.dev khớp phiên bản đang cài trong dự án
         all_candidate_rows = conn.execute(
             "SELECT article_id, title, source_name, url, published_date, sort_ts, content, status "
-            "FROM articles_archive WHERE sort_ts >= ? ORDER BY sort_ts DESC",
+            "FROM articles_archive WHERE sort_ts >= ? OR source_name = 'OSV.dev' ORDER BY sort_ts DESC",
             (min_date,)
         ).fetchall()
 

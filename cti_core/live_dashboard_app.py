@@ -4515,7 +4515,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       if (displayedArticles.length === 0) {
         const totalPendingDb = Number(window._kpiPendingArticles || 0);
         const extraPendingMsg = totalPendingDb > 0
-          ? `<br/><span style="color:var(--amber);">Còn <b>${totalPendingDb}</b> bài ở kho SQLite ngoài phạm vi đang lọc — chuyển sang <b>Toàn kho SQLite</b> ở mục 2 để xem hoặc xử lý tiếp.</span>`
+          ? `<br/><span style="color:var(--amber);">Còn <b>${totalPendingDb}</b> bài chờ trong SQLite ngoài cửa sổ thời gian/bộ lọc hiện tại (ví dụ CVE cũ hơn mốc lọc hoặc bài khác nguồn) — bấm <b>Toàn kho SQLite</b> ở mục 2 để xem hoặc bấm <b>Bảo trì CSDL → Dọn bài pending ngoài phạm vi</b>.</span>`
           : '';
         grid.innerHTML = `<div style="padding:22px; text-align:center; color:var(--text-muted); font-size:13px; line-height:1.6;">
           <div style="font-weight:600; color:var(--primary); margin-bottom:6px;">HÀNG ĐỢI LIVE TRỐNG</div>
