@@ -4616,11 +4616,15 @@ HTML_PAGE = r"""<!DOCTYPE html>
         const pubTime = formatToLocalTime(art.sort_ts || art.published_at);
         const displayTime = formatToLocalTime(art.fetched_at || art.sort_ts);
 
+        const cisaNoticeHtml = (String(art.source || '').includes('CISA') && String(art.content || '').length < 1800)
+          ? `<div style="margin:0 0 10px; padding:7px 10px; border-radius:6px; background:var(--info-bg); border:1px solid var(--info-border); color:var(--info); font-size:11.5px;">Lưu ý: danh mục CISA KEV chỉ cung cấp bản tóm tắt khuyến cáo CVE kèm đường dẫn gốc từ hãng sản xuất. Bấm "Báo gốc ↗" để xem chi tiết kỹ thuật đầy đủ.</div>`
+          : '';
+
         return `
           <div style="margin-bottom:16px; padding-bottom:12px; border-bottom:1px solid var(--border-main);" id="art-evidence-${idx}">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px;">
-              <b style="color:var(--text-main); font-size:13.5px;">#${idx + 1} [${art.source}] ${art.title}</b>
-              <a class="BtnMiniProof" href="${art.url}" target="_blank">Báo gốc &nearr;</a>
+              <b style="color:var(--text-main); font-size:13.5px;">#${idx + 1} [${escapeHtml(art.source)}] ${escapeHtml(art.title)}</b>
+              <a class="BtnMiniProof" href="${safeHref(art.url)}" target="_blank" rel="noopener noreferrer">Báo gốc &nearr;</a>
             </div>
             <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px; font-size:11.5px; color:var(--text-muted); flex-wrap:wrap;">
               <span>Xuất bản: <b style="color:var(--text-main); font-family:var(--font-mono);">${pubTime}</b></span>
@@ -4628,6 +4632,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
               <span>Trạng thái: ${statusBadgeHtml}</span>
               ${art.processing_time_sec ? `<span>Thời gian AI xử lý: <b style="color:var(--primary); font-family:var(--font-mono);">${art.processing_time_sec.toFixed(1)}s</b></span>` : ''}
             </div>
+            ${cisaNoticeHtml}
             <div>${renderedParas}</div>
           </div>
         `;
@@ -10590,7 +10595,7 @@ def api_system_shutdown():
         if os.name == "nt":
             for img in ("ollama app.exe", "ollama.exe", "ollama_llama_server.exe"):
                 try:
-                    subprocess.run(["taskkill", "/F", "/IM", img, "/T"], capture_output=True, timeout=5)
+                    subprocess.run(["taskkill", "/F", "/IM", img, "/T"], capture_output=True, timeout=5, creationflags=0x08000000)
                 except Exception:
                     pass
             try:
@@ -10603,7 +10608,7 @@ def api_system_shutdown():
                     "Where-Object { $_ -and $_ -ne $selfPid } | Select-Object -Unique; "
                     "if ($pids) { Stop-Process -Id $pids -Force -ErrorAction SilentlyContinue }"
                 )
-                subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], capture_output=True, timeout=8)
+                subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], capture_output=True, timeout=8, creationflags=0x08000000)
             except Exception:
                 pass
         try:
@@ -10678,7 +10683,7 @@ def api_system_browse_folder(initial: str = ""):
         cmd = [sys.executable, script_path]
         if initial and os.path.exists(initial):
             cmd.append(initial)
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=120, creationflags=0x08000000 if os.name == "nt" else 0)
         selected = res.stdout.strip()
         if selected and os.path.exists(selected):
             return {"status": "success", "path": selected.replace("\\", "/")}

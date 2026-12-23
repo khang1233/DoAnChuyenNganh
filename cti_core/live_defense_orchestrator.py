@@ -514,7 +514,8 @@ class LiveDefenseOrchestrator:
                 ["cmd.exe", "/c", str(fw_bat)],
                 capture_output=True,
                 text=True,
-                timeout=30
+                timeout=30,
+                creationflags=0x08000000 if os.name == "nt" else 0,
             )
             stdout = proc.stdout or ""
             stderr = proc.stderr or ""
@@ -550,7 +551,8 @@ class LiveDefenseOrchestrator:
                 ["cmd.exe", "/c", str(fw_bat)],
                 capture_output=True,
                 text=True,
-                timeout=30
+                timeout=30,
+                creationflags=0x08000000 if os.name == "nt" else 0,
             )
             stdout = proc.stdout or ""
             stderr = proc.stderr or ""
@@ -571,7 +573,8 @@ class LiveDefenseOrchestrator:
                 ["powershell", "-NoProfile", "-Command", "Get-NetFirewallRule -DisplayName 'CTI_BLOCK_*' -ErrorAction SilentlyContinue | Select-Object -First 20 Name, DisplayName, Direction, Action, Enabled | ConvertTo-Json -Compress"],
                 capture_output=True,
                 text=True,
-                timeout=15
+                timeout=15,
+                creationflags=0x08000000 if os.name == "nt" else 0,
             )
             output = proc.stdout.strip()
             active_rules = []

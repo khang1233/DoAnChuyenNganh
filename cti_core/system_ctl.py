@@ -75,7 +75,7 @@ def free_ports():
             'ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }"'
         )
         try:
-            subprocess.run(cmd, shell=True, capture_output=True, timeout=5)
+            subprocess.run(cmd, shell=True, capture_output=True, timeout=5, creationflags=0x08000000)
         except Exception:
             pass
 
@@ -90,7 +90,7 @@ def start_ollama_if_needed():
         env["OLLAMA_MODELS"] = str(models_dir)
     env["OLLAMA_KEEP_ALIVE"] = "24h"
 
-    creationflags = 0x00000008 if sys.platform == "win32" else 0  # DETACHED_PROCESS
+    creationflags = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW
     try:
         subprocess.Popen(
             ["ollama", "serve"],
@@ -133,7 +133,7 @@ def start_system(target_dir: str = ""):
 
     # 3. Khởi động Web Server & WAF Proxy chạy ngầm hoàn toàn độc lập
     print("[2/4] Khoi dong CTI Web Server (Cong 8765) va WAF Reverse Proxy (Cong 8766)...")
-    creationflags = 0x00000008 if sys.platform == "win32" else 0  # DETACHED_PROCESS
+    creationflags = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
 
@@ -201,8 +201,9 @@ def stop_system():
     print("[1/3] Dung tien trinh Ollama GPU Server...")
     if sys.platform == "win32":
         try:
-            subprocess.run("taskkill /F /IM ollama.exe /T", shell=True, capture_output=True, timeout=5)
-            subprocess.run("taskkill /F /IM ollama_llama_server.exe /T", shell=True, capture_output=True, timeout=5)
+            no_win = 0x08000000 if sys.platform == "win32" else 0
+            subprocess.run("taskkill /F /IM ollama.exe /T", shell=True, capture_output=True, timeout=5, creationflags=no_win)
+            subprocess.run("taskkill /F /IM ollama_llama_server.exe /T", shell=True, capture_output=True, timeout=5, creationflags=no_win)
         except Exception:
             pass
 
@@ -215,7 +216,7 @@ def stop_system():
             'if ($procs) { $procs | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }"'
         )
         try:
-            subprocess.run(cmd, shell=True, capture_output=True, timeout=5)
+            subprocess.run(cmd, shell=True, capture_output=True, timeout=5, creationflags=0x08000000)
         except Exception:
             pass
 
@@ -229,7 +230,7 @@ def stop_system():
             'if ($pids) { Stop-Process -Id $pids -Force -ErrorAction SilentlyContinue }"'
         )
         try:
-            subprocess.run(cmd_port, shell=True, capture_output=True, timeout=5)
+            subprocess.run(cmd_port, shell=True, capture_output=True, timeout=5, creationflags=0x08000000)
         except Exception:
             pass
 

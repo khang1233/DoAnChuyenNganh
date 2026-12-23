@@ -193,7 +193,7 @@ class MultiProviderLLMBrain:
                             env_copy = os.environ.copy()
                             if custom_models_dir.exists():
                                 env_copy["OLLAMA_MODELS"] = str(custom_models_dir)
-                            flags = (getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)) if sys.platform == "win32" else 0
+                            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if sys.platform == "win32" else 0
                             subprocess.Popen(
                                 [ollama_bin, "serve"],
                                 stdout=subprocess.DEVNULL,

@@ -170,6 +170,7 @@ def _extract_verbatim_article_excerpt(raw_html: str, max_ioc_lines: int = 24) ->
     # Tìm vùng chứa thân bài báo chính theo từng nguồn phổ biến
     thn_match = re.search(r'id=[\'"]articlebody[\'"][^>]*>(.*?)<div class=[\'"](?:post-share-wrap|post-navigation|below-post|author-box|comments)', raw_html, flags=re.I|re.S)
     kasp_match = re.search(r'class=[\'"][^\'"]*(?:js-article-body|c-article__content)[^\'"]*[\'"][^>]*>(.*?)(?:<div class=[\'"]c-article__related|<footer|</article>)', raw_html, flags=re.I|re.S)
+    dfir_match = re.search(r'class=[\'"][^\'"]*entry-content-wrapper[^\'"]*[\'"][^>]*>(.*?)(?:<div[^>]*class=[\'"][^\'"]*(?:av-share-box|avia-post-nav)|<footer\b|<main\b)', raw_html, flags=re.I|re.S)
     article_match = re.search(r'<article[^>]*>(.*?)</article>', raw_html, flags=re.I|re.S)
     entry_match = re.search(r'class=[\'"][^\'"]*entry-content[^\'"]*[\'"][^>]*>(.*?)</(?:article|main|div)>', raw_html, flags=re.I|re.S)
 
@@ -177,6 +178,8 @@ def _extract_verbatim_article_excerpt(raw_html: str, max_ioc_lines: int = 24) ->
         body = thn_match.group(1)
     elif kasp_match:
         body = kasp_match.group(1)
+    elif dfir_match:
+        body = dfir_match.group(1)
     elif article_match:
         body = article_match.group(1)
     elif entry_match:
@@ -441,11 +444,13 @@ def _save_articles_to_db(items: List[Dict[str, Any]], purge_synthetic: bool = Tr
                 (it["title"], it["url"], it["article_id"]),
             )
             existing = conn.execute(
-                "SELECT status, processing_time_sec, last_analyzed_at, fetched_at_utc FROM articles_archive WHERE article_id = ?",
+                "SELECT status, processing_time_sec, last_analyzed_at, fetched_at_utc, content FROM articles_archive WHERE article_id = ?",
                 (it["article_id"],)
             ).fetchone()
             if existing:
                 existing_fetched = existing[3] if len(existing) > 3 and existing[3] else now_str
+                existing_content = existing[4] if len(existing) > 4 and existing[4] else ""
+                final_content = it["content"] if len(it["content"] or "") >= len(existing_content) else existing_content
                 conn.execute(
                     """
                     UPDATE articles_archive
@@ -458,7 +463,7 @@ def _save_articles_to_db(items: List[Dict[str, Any]], purge_synthetic: bool = Tr
                         it["url"],
                         it["published_at"],
                         sort_ts,
-                        it["content"],
+                        final_content,
                         existing_fetched,
                         it["article_id"],
                     ),
@@ -729,22 +734,22 @@ def crawl_all_sources_and_archive(limit_per_source: int = 10) -> List[Dict[str, 
     return get_archived_articles()
 
 
-def _hydrate_thn_articles_full(items: List[Dict[str, Any]], max_items: int = 36) -> None:
-    """Cào toàn văn HTML + hình ảnh song song cho các bài THN mới chỉ có tóm tắt RSS ngắn."""
+def _hydrate_thn_articles_full(items: List[Dict[str, Any]], max_items: int = 250) -> None:
+    """Cào toàn văn HTML + hình ảnh song song cho các bài THN và DFIR Report mới chỉ có tóm tắt RSS ngắn."""
+    target_sources = {"TheHackerNews", "The DFIR Report"}
     short_items = [
         it for it in items[:max_items]
-        if it.get("source") == "TheHackerNews" and len(it.get("content") or "") < 900 and (it.get("url") or "").startswith("http")
+        if it.get("source") in target_sources and len(it.get("content") or "") < 900 and (it.get("url") or "").startswith("http")
     ]
     if not short_items:
         return
 
     def _hydrate_one(it: Dict[str, Any]) -> None:
         try:
-            pr = requests.get(it["url"], headers=DEFAULT_HEADERS, timeout=7)
-            if pr.status_code == 200:
-                full_txt = _extract_verbatim_article_excerpt(pr.text)
-                if len(full_txt) > len(it.get("content") or ""):
-                    it["content"] = full_txt
+            scraped = scrape_article_text(it["url"])
+            full_txt = scraped.get("content") or ""
+            if scraped.get("status") == "success" and len(full_txt) > len(it.get("content") or ""):
+                it["content"] = full_txt
         except Exception:
             pass
 
@@ -895,8 +900,8 @@ def crawl_year_to_date_archive(
                         break
                 out.extend(yr_items)
 
-            # Cào toàn văn HTML + hình ảnh song song cho các bài THN mới chỉ có đoạn tóm tắt RSS ngắn
-            _hydrate_thn_articles_full(out, max_items=36)
+            # Cào toàn văn HTML + hình ảnh song song cho TOÀN BỘ các bài THN mới chỉ có đoạn tóm tắt RSS ngắn
+            _hydrate_thn_articles_full(out, max_items=len(out))
         except Exception as e:
             print(f"[YTD CRAWLER] THN error: {e}")
         return out
@@ -935,6 +940,8 @@ def crawl_year_to_date_archive(
                     })
                 if stop_early:
                     break
+            if src_name == "The DFIR Report" and out:
+                _hydrate_thn_articles_full(out, max_items=len(out))
         except Exception as e:
             print(f"[YTD CRAWLER] {src_name} error: {e}")
         return out
@@ -1089,7 +1096,7 @@ def crawl_gap_catchup_archive(since_date: Optional[str] = None, max_per_source: 
             if earliest_in_batch < target_since:
                 break
             start_idx += len(entries)
-        _hydrate_thn_articles_full(collected, max_items=36)
+        _hydrate_thn_articles_full(collected, max_items=len(collected))
     except Exception as e:
         print(f"[CATCH-UP CRAWLER] THN error: {e}")
 
@@ -1403,7 +1410,7 @@ def scrape_article_text(url: str) -> Dict[str, Any]:
         return {
             "url": current_url,
             "title": title,
-            "content": full_text[:10000],
+            "content": full_text[:25000],
             "char_length": len(full_text),
             "status": "success",
         }

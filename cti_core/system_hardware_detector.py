@@ -61,11 +61,18 @@ def get_system_ram_gb() -> float:
         pass
     return 16.0
 
+_NO_WINDOW_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if sys.platform == "win32" else 0
+_HW_PROFILE_CACHE: Optional[Dict[str, Any]] = None
+
+
 def detect_hardware_profile() -> Dict[str, Any]:
     """
-    Tự động dò tìm thông số GPU, VRAM và RAM thực tế của máy tính đang chạy.
+    Tự động dò tìm thông số GPU, VRAM và RAM thực tế của máy tính đang chạy (có cache).
     Hỗ trợ Windows, Linux và macOS.
     """
+    global _HW_PROFILE_CACHE
+    if _HW_PROFILE_CACHE is not None:
+        return dict(_HW_PROFILE_CACHE)
     cpu_name = get_system_cpu()
     ram_gb = get_system_ram_gb()
     gpu_name = "CPU Mode"
@@ -77,7 +84,8 @@ def detect_hardware_profile() -> Dict[str, Any]:
     try:
         nv = subprocess.run(
             ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=2
+            capture_output=True, text=True, timeout=2,
+            creationflags=_NO_WINDOW_FLAGS,
         )
         if nv.returncode == 0 and nv.stdout.strip():
             parts = nv.stdout.strip().split("\n")[0].split(",")
@@ -86,7 +94,7 @@ def detect_hardware_profile() -> Dict[str, Any]:
             vram_gb = round(vram_mb / 1024, 1)
             device_type = "NVIDIA CUDA"
             is_gpu = True
-            return {
+            _HW_PROFILE_CACHE = {
                 "gpu_name": gpu_name,
                 "vram_gb": vram_gb,
                 "device_type": device_type,
@@ -95,6 +103,7 @@ def detect_hardware_profile() -> Dict[str, Any]:
                 "ram_gb": ram_gb,
                 "display_badge": f"{gpu_name.upper()} ({vram_gb}GB VRAM • {device_type})"
             }
+            return dict(_HW_PROFILE_CACHE)
     except Exception:
         pass
 
@@ -104,7 +113,8 @@ def detect_hardware_profile() -> Dict[str, Any]:
             cmd = 'Get-CimInstance Win32_VideoController | Select-Object -Property Name, AdapterRAM | ConvertTo-Json'
             ps = subprocess.run(
                 ["powershell", "-NoProfile", "-Command", cmd],
-                capture_output=True, text=True, timeout=3
+                capture_output=True, text=True, timeout=3,
+                creationflags=_NO_WINDOW_FLAGS,
             )
             if ps.returncode == 0 and ps.stdout.strip():
                 data = json.loads(ps.stdout.strip())
@@ -143,7 +153,7 @@ def detect_hardware_profile() -> Dict[str, Any]:
                     else:
                         device_type = "Discrete GPU"
 
-                    return {
+                    _HW_PROFILE_CACHE = {
                         "gpu_name": gpu_name,
                         "vram_gb": vram_gb,
                         "device_type": device_type,
@@ -152,12 +162,13 @@ def detect_hardware_profile() -> Dict[str, Any]:
                         "ram_gb": ram_gb,
                         "display_badge": f"{gpu_name.upper()} ({vram_gb}GB VRAM • {ram_gb}GB RAM)"
                     }
+                    return dict(_HW_PROFILE_CACHE)
         except Exception:
             pass
 
     # 3. Chế độ CPU Fallback nếu máy không có card đồ họa rời
     processor_name = cpu_name
-    return {
+    _HW_PROFILE_CACHE = {
         "gpu_name": f"CPU Mode ({processor_name[:28]})",
         "vram_gb": 0.0,
         "device_type": "CPU",
@@ -166,6 +177,7 @@ def detect_hardware_profile() -> Dict[str, Any]:
         "ram_gb": ram_gb,
         "display_badge": f"CHẾ ĐỘ CPU ({ram_gb}GB RAM • {processor_name[:24]})"
     }
+    return dict(_HW_PROFILE_CACHE)
 
 
 import shutil

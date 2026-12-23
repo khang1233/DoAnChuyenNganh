@@ -945,7 +945,7 @@ class LocalFirewallBridge:
                     if is_windows:
                         cmd = ["netsh", "advfirewall", "firewall", "delete", "rule", f"name={r_name}"]
                         try:
-                            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+                            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=5, creationflags=0x08000000 if os.name == "nt" else 0)
                             out = (proc.stdout or proc.stderr or "").strip()
                         except Exception as exc:
                             out = str(exc)
@@ -983,7 +983,7 @@ class LocalFirewallBridge:
                     os_status = "APPLIED_IN_BRIDGE"
                     if is_windows:
                         try:
-                            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+                            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=5, creationflags=0x08000000 if os.name == "nt" else 0)
                             stdout_txt = (proc.stdout or proc.stderr or "").strip()
                             if proc.returncode == 0:
                                 os_status = f"WINDOWS_FIREWALL_OK ({stdout_txt or 'Ok.'})"
