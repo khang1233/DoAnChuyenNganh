@@ -491,7 +491,9 @@ def build_agent_skill_synthesis_prompts(
 ) -> Tuple[str, str]:
     """Tạo cặp System/User prompt yêu cầu Local LLM tổng hợp Luật Kỹ Năng Tác Tử JSON theo từng bài báo."""
     clean_body = re.sub(r"\[IMAGE:\s*https?://[^\]]+\]", " ", content or "", flags=re.IGNORECASE)
-    clean_body = re.sub(r"\s+", " ", clean_body).strip()[:8000]
+    clean_body = re.sub(r"\s+", " ", clean_body).strip()
+    if len(clean_body) > 9500:
+        clean_body = clean_body[:7000] + "\n[...]\n" + clean_body[-2500:]
     cves = list(dict.fromkeys(c.upper() for c in re.findall(r"\bCVE-\d{4}-\d{4,7}\b", f"{title} {clean_body}", re.I)))
     mitre_labels = _format_mitre_list(mitre_tactics)
     ioc_breakdown = _format_ioc_summary(malicious_iocs)

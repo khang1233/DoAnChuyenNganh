@@ -269,7 +269,7 @@ def _extract_verbatim_article_excerpt(raw_html: str, max_ioc_lines: int = 24) ->
     if ref_links:
         full_out = full_out + "\n\nLiên kết kỹ thuật & bản vá gốc (References):\n" + "\n".join(f"- {u}" for u in ref_links)
 
-    return full_out[:25000]
+    return full_out[:150000]
 
 
 def _init_archive_db() -> None:
@@ -796,6 +796,25 @@ def _fetch_exploitdb_feed(since_date: str = "", max_items: int = 15) -> List[Dic
                 "is_historical": sort_ts < "2026-10-01",
                 "content": f"Exploit-DB PoC Advisory: {display_title}\n\n{desc}\n\nNguồn PoC: {link}".strip(),
             })
+
+        def _hydrate_edb(rec: Dict[str, Any]) -> None:
+            m_id = re.search(r"/exploits/(\d+)", rec.get("url") or "")
+            if not m_id:
+                return
+            try:
+                rr = requests.get(f"https://www.exploit-db.com/raw/{m_id.group(1)}", headers=DEFAULT_HEADERS, timeout=10)
+                if rr.status_code == 200 and len(rr.text.strip()) > 120:
+                    raw_txt = rr.text.strip()[:8000]
+                    rec["content"] = f"{rec['content']}\n\n=== NỘI DUNG ADVISORY / POC GỐC (EXPLOIT-DB RAW) ===\n{raw_txt}"
+                    raw_cves = REGEX_CVE.findall(raw_txt)
+                    if raw_cves and raw_cves[0].upper() not in rec["title"].upper():
+                        rec["title"] = f"[{raw_cves[0].upper()}] {rec['title']}"[:220]
+            except Exception:
+                pass
+
+        if out:
+            with ThreadPoolExecutor(max_workers=6) as e_pool:
+                list(e_pool.map(_hydrate_edb, out))
     except Exception as e:
         print(f"[EXPLOIT-DB] Lỗi: {e}")
     return out
@@ -1933,7 +1952,7 @@ def scrape_article_text(url: str) -> Dict[str, Any]:
         return {
             "url": current_url,
             "title": title,
-            "content": full_text[:25000],
+            "content": full_text[:150000],
             "char_length": len(full_text),
             "status": "success",
         }
@@ -1979,14 +1998,14 @@ def enrich_cisa_article_from_nvd(article_id: str, cve_id: str) -> Dict[str, Any]
                         return {"status": "error", "message": "Không tìm thấy bài báo trong SQLite."}
                     cur_c = (row[0] or "").strip()
                     new_c = (cur_c + "\n\n" + org_block).strip() if org_block not in cur_c else cur_c
-                    conn.execute("UPDATE articles_archive SET content = ? WHERE article_id = ?", (new_c[:25000], article_id))
+                    conn.execute("UPDATE articles_archive SET content = ? WHERE article_id = ?", (new_c[:150000], article_id))
                     conn.commit()
                 return {
                     "status": "success",
                     "article_id": article_id,
                     "cve_id": clean_cve,
                     "source": "CVE.org",
-                    "content": new_c[:25000],
+                    "content": new_c[:150000],
                     "char_length": len(new_c),
                     "cwes": org_cwes,
                     "refs_count": len(org_refs),
@@ -2069,14 +2088,14 @@ def enrich_cisa_article_from_nvd(article_id: str, cve_id: str) -> Dict[str, Any]
                 new_content = (base_part + "\n\n" + nvd_block).strip()
             else:
                 new_content = (cur_content.strip() + "\n\n" + nvd_block).strip()
-            conn.execute("UPDATE articles_archive SET content = ? WHERE article_id = ?", (new_content[:25000], article_id))
+            conn.execute("UPDATE articles_archive SET content = ? WHERE article_id = ?", (new_content[:150000], article_id))
             conn.commit()
 
         return {
             "status": "success",
             "article_id": article_id,
             "cve_id": clean_cve,
-            "content": new_content[:25000],
+            "content": new_content[:150000],
             "char_length": len(new_content),
             "cwes": cwes,
             "refs_count": len(refs),
