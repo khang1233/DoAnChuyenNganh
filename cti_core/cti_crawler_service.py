@@ -1418,6 +1418,115 @@ def scrape_article_text(url: str) -> Dict[str, Any]:
         return {"url": url, "title": "Lỗi tải URL", "content": "", "error": str(exc), "status": "error"}
 
 
+def enrich_cisa_article_from_nvd(article_id: str, cve_id: str) -> Dict[str, Any]:
+    """Làm giàu bản tóm tắt CISA KEV bằng dữ liệu chính thức từ NVD REST API v2.0 (CVSS, CWE, phiên bản ảnh hưởng, references)."""
+    clean_cve = (cve_id or "").strip().upper()
+    if not re.fullmatch(r"CVE-\d{4}-\d{4,7}", clean_cve):
+        return {"status": "error", "message": f"Mã CVE không hợp lệ: {cve_id}"}
+
+    try:
+        r = requests.get(
+            f"https://services.nvd.nist.gov/rest/json/cves/2.0?cveId={clean_cve}",
+            headers=DEFAULT_HEADERS,
+            timeout=15,
+        )
+        if r.status_code == 403 or r.status_code == 429:
+            return {"status": "error", "message": "NVD API đang giới hạn tốc độ (vui lòng thử lại sau 30 giây)."}
+        r.raise_for_status()
+        vulns = r.json().get("vulnerabilities", [])
+        if not vulns:
+            return {"status": "error", "message": f"Không tìm thấy {clean_cve} trên NVD API."}
+        cve = vulns[0].get("cve", {})
+
+        sections: List[str] = [f"=== CHI TIẾT KỸ THUẬT TỪ NVD API v2.0 ({clean_cve}) ==="]
+
+        descs = [d.get("value", "").strip() for d in (cve.get("descriptions") or []) if d.get("lang") == "en" and d.get("value")]
+        if descs:
+            sections.append("Mô tả đầy đủ (NVD):\n" + descs[0])
+
+        metrics = cve.get("metrics") or {}
+        metric_lines: List[str] = []
+        for mkey, label in (("cvssMetricV40", "CVSS 4.0"), ("cvssMetricV31", "CVSS 3.1"), ("cvssMetricV30", "CVSS 3.0")):
+            for item in (metrics.get(mkey) or [])[:2]:
+                cdata = item.get("cvssData") or {}
+                score = cdata.get("baseScore")
+                sev = cdata.get("baseSeverity") or item.get("baseSeverity") or ""
+                vec = cdata.get("vectorString") or ""
+                src = item.get("source") or ""
+                if score is not None:
+                    metric_lines.append(f"- {label} ({src}): {score} {sev} | {vec}".strip())
+        if metric_lines:
+            sections.append("Điểm mức độ nghiêm trọng (CVSS):\n" + "\n".join(metric_lines))
+
+        cwes: List[str] = []
+        for w in (cve.get("weaknesses") or []):
+            for d in (w.get("description") or []):
+                val = (d.get("value") or "").strip()
+                if val and val not in cwes and val != "NVD-CWE-noinfo":
+                    cwes.append(val)
+        if cwes:
+            sections.append("Điểm yếu phần mềm (CWE): " + ", ".join(cwes))
+
+        cpes: List[str] = []
+        for cfg in (cve.get("configurations") or []):
+            for node in (cfg.get("nodes") or []):
+                for cm in (node.get("cpeMatch") or []):
+                    if not cm.get("vulnerable", True):
+                        continue
+                    crit = cm.get("criteria") or ""
+                    ver_parts = []
+                    if cm.get("versionStartIncluding"):
+                        ver_parts.append(f">= {cm['versionStartIncluding']}")
+                    if cm.get("versionStartExcluding"):
+                        ver_parts.append(f"> {cm['versionStartExcluding']}")
+                    if cm.get("versionEndIncluding"):
+                        ver_parts.append(f"<= {cm['versionEndIncluding']}")
+                    if cm.get("versionEndExcluding"):
+                        ver_parts.append(f"< {cm['versionEndExcluding']}")
+                    line = f"- {crit}" + (f" ({' '.join(ver_parts)})" if ver_parts else "")
+                    if line not in cpes:
+                        cpes.append(line)
+        if cpes:
+            sections.append("Cấu hình / phiên bản bị ảnh hưởng (CPE):\n" + "\n".join(cpes[:15]))
+
+        refs: List[str] = []
+        for rf in (cve.get("references") or []):
+            ru = (rf.get("url") or "").strip()
+            tags = ", ".join(rf.get("tags") or [])
+            if ru:
+                refs.append(f"- {ru}" + (f" [{tags}]" if tags else ""))
+        if refs:
+            sections.append("Tài liệu & liên kết vá lỗi (References):\n" + "\n".join(refs[:15]))
+
+        nvd_block = "\n\n".join(sections)
+
+        with sqlite3.connect(ARCHIVE_DB_PATH) as conn:
+            row = conn.execute("SELECT content FROM articles_archive WHERE article_id = ?", (article_id,)).fetchone()
+            if not row:
+                return {"status": "error", "message": "Không tìm thấy bài báo trong SQLite."}
+            cur_content = row[0] or ""
+            marker = "=== CHI TIẾT KỸ THUẬT TỪ NVD API v2.0"
+            if marker in cur_content:
+                base_part = cur_content.split(marker, 1)[0].strip()
+                new_content = (base_part + "\n\n" + nvd_block).strip()
+            else:
+                new_content = (cur_content.strip() + "\n\n" + nvd_block).strip()
+            conn.execute("UPDATE articles_archive SET content = ? WHERE article_id = ?", (new_content[:25000], article_id))
+            conn.commit()
+
+        return {
+            "status": "success",
+            "article_id": article_id,
+            "cve_id": clean_cve,
+            "content": new_content[:25000],
+            "char_length": len(new_content),
+            "cwes": cwes,
+            "refs_count": len(refs),
+        }
+    except Exception as exc:
+        return {"status": "error", "message": str(exc)}
+
+
 def add_custom_article_from_url_or_text(
     url: str,
     custom_title: str = "",

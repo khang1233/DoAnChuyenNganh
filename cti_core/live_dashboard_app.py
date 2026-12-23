@@ -1303,7 +1303,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <!-- 5-COLUMN KPI SUMMARY STRIP -->
     <section class="KpiStrip" aria-label="Tổng quan chỉ số CTI">
       <div class="KpiCard">
-        <div class="KpiLabel">Tổng bài báo CTI</div>
+        <div class="KpiLabel">Tổng bài báo SQLite</div>
         <div class="KpiValue" id="kpiTotalArticles">--</div>
         <div class="KpiSub" id="kpiCompletedSub">Đã học: --</div>
       </div>
@@ -1313,9 +1313,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <div class="KpiSub">Bảng learned_skill_rules</div>
       </div>
       <div class="KpiCard">
-        <div class="KpiLabel">IOC đã xác thực</div>
+        <div class="KpiLabel">IOC duy nhất xác thực</div>
         <div class="KpiValue val-danger" id="kpiMaliciousIocs">--</div>
-        <div class="KpiSub" id="kpiTotalIocsSub">Tổng kho: --</div>
+        <div class="KpiSub" id="kpiTotalIocsSub">Tổng bảng IOC: --</div>
       </div>
       <div class="KpiCard">
         <div class="KpiLabel">Hàng đợi chờ xử lý</div>
@@ -2156,13 +2156,19 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
     <!-- MỤC LỊCH SỬ BÀI BÁO ĐÃ HỌC & QUẢN LÝ KHO TRI THỨC -->
     <section class="CyberBox" id="sec-history">
-      <div class="BoxLegend">2. Kho bài báo đã học &amp; tri thức CTI</div>
+      <div class="BoxLegend" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <span>2. Kho bài báo đã học &amp; tri thức CTI</span>
+        <span style="display:inline-flex; gap:4px; align-items:center;">
+          <button type="button" id="btnHistModeAll" class="CleanBtn active" style="height:26px; padding:0 10px; font-size:11.5px;" onclick="switchHistoryScopeMode('GLOBAL', this)">Toàn kho SQLite</button>
+          <button type="button" id="btnHistModeProject" class="CleanBtn" style="height:26px; padding:0 10px; font-size:11.5px;" onclick="switchHistoryScopeMode('PROJECT', this)">Lọc theo dự án</button>
+        </span>
+      </div>
 
       <div class="HistoryStatsGrid">
         <div class="HistoryStatCard">
-          <div class="HistoryStatLabel">Kho bài báo CTI thu thập</div>
+          <div class="HistoryStatLabel" id="statTotalArticlesLabel">Kho bài báo CTI thu thập</div>
           <div class="HistoryStatValue" id="statTotalArticles">0 bài</div>
-          <div class="HistoryStatSub">Lưu trữ trong CSDL SQLite</div>
+          <div class="HistoryStatSub" id="statTotalArticlesSub">Toàn bộ CSDL SQLite</div>
         </div>
         <div class="HistoryStatCard">
           <div class="HistoryStatLabel">Phạm vi thời gian</div>
@@ -2172,11 +2178,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <div class="HistoryStatCard">
           <div class="HistoryStatLabel">Tiến độ phân tích tác tử</div>
           <div class="HistoryStatValue" style="font-size:14.5px;" id="statOldVsNew">0 Hoàn thành • 0 Chờ xử lý</div>
-          <div class="HistoryStatSub">Trạng thái xử lý trên toàn bộ kho</div>
+          <div class="HistoryStatSub" id="statOldVsNewSub">Trạng thái trong phạm vi đang xem</div>
         </div>
         <div class="HistoryStatCard">
-          <div class="HistoryStatLabel">Chỉ số IOC đã xác thực</div>
-          <div class="HistoryStatValue" id="statTotalIocs">0 IOC</div>
+          <div class="HistoryStatLabel">Lượt IOC trên bài đã học</div>
+          <div class="HistoryStatValue" id="statTotalIocs">0 lượt</div>
           <div class="HistoryStatSub" id="statIocBreakdown">0 IP • 0 Domain • 0 CVE</div>
         </div>
       </div>
@@ -2590,12 +2596,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
         const res = await fetch('/api/system/kpi-summary');
         if (!res.ok) return;
         const k = await res.json();
+        window._kpiTotalArticles = k.total_articles ?? 0;
+        window._kpiUniqueIocs = k.total_iocs ?? 0;
         const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
         setText('kpiTotalArticles', String(k.total_articles ?? 0));
         setText('kpiCompletedSub', `Đã học: ${k.completed_articles ?? 0} bài`);
         setText('kpiAiRules', String(k.ai_synthesized_rules ?? 0));
         setText('kpiMaliciousIocs', String(k.malicious_iocs ?? 0));
-        setText('kpiTotalIocsSub', `Tổng kho: ${k.total_iocs ?? 0} IOC`);
+        setText('kpiTotalIocsSub', `Tổng bảng IOC: ${k.total_iocs ?? 0} (duy nhất)`);
         setText('kpiPendingArticles', String(k.pending_articles ?? 0));
         setText('kpiQueueStateSub', (k.processing_articles > 0) ? `Đang chạy: ${k.processing_articles} bài` : 'Theo dõi nền');
         setText('kpiTrustScore', k.trust_score !== null && k.trust_score !== undefined ? `${Number(k.trust_score).toFixed(1)}/100` : '--');
@@ -2623,8 +2631,18 @@ HTML_PAGE = r"""<!DOCTYPE html>
     let allHistoryArticles = [];
     let historySortMode = "RECENT_DONE";
     let selectedHistoryIds = new Set();
-    let historyViewMode = 'PROJECT';
+    let historyViewMode = 'GLOBAL';
     let globalArchiveArticles = [];
+
+    async function loadGlobalArchiveArticles(force = false) {
+      if (!force && globalArchiveArticles.length > 0) return;
+      try {
+        const res = await fetch('/api/articles?source=ALL');
+        globalArchiveArticles = await res.json();
+      } catch (e) {
+        console.error("Lỗi nạp toàn bộ kho CTI:", e);
+      }
+    }
 
     async function switchHistoryScopeMode(mode, btnEl) {
       historyViewMode = mode;
@@ -2634,13 +2652,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
       if (btnAll) btnAll.classList.remove('active');
       if (btnEl) btnEl.classList.add('active');
 
-      if (mode === 'GLOBAL' && globalArchiveArticles.length === 0) {
-        try {
-          const res = await fetch('/api/articles?source=ALL');
-          globalArchiveArticles = await res.json();
-        } catch (e) {
-          console.error("Lỗi nạp toàn bộ kho CTI:", e);
-        }
+      if (mode === 'GLOBAL') {
+        await loadGlobalArchiveArticles(false);
       }
       renderHistoryManager();
     }
@@ -3808,12 +3821,22 @@ HTML_PAGE = r"""<!DOCTYPE html>
       const elIocSub = document.getElementById('statIocBreakdown');
 
       if (elTotal) elTotal.textContent = `${list.length} bài thu thập`;
+      const elTotalSub = document.getElementById('statTotalArticlesSub');
+      if (elTotalSub) {
+        const dbTot = window._kpiTotalArticles || list.length;
+        elTotalSub.textContent = (historyViewMode === 'PROJECT')
+          ? `Đang lọc theo phân hệ dự án • Tổng SQLite: ${dbTot} bài`
+          : `Toàn bộ 3 năm lưu trong CSDL SQLite`;
+      }
       if (elRange) elRange.textContent = `${oldestDate} đến ${newestDate}`;
       if (elOldNew) {
         elOldNew.innerHTML = `<span style="color:var(--safe); font-weight:700;">${completedCount} Đã học</span> • <span style="color:var(--text-muted);">${pendingCount} Chờ xử lý</span>${processingCount > 0 ? ` • <span style="color:var(--primary); font-weight:600;">${processingCount} Đang chạy</span>` : ''}`;
       }
-      if (elIocs) elIocs.textContent = `${compTotalIocs} chỉ số đã học`;
-      if (elIocSub) elIocSub.textContent = `${compIps} IP • ${compDoms} Domain • ${compCves} CVE • ${compShas} Hash (từ ${completedCount}/${list.length} bài)`;
+      if (elIocs) elIocs.textContent = `${compTotalIocs} lượt IOC`;
+      if (elIocSub) {
+        const uniq = window._kpiUniqueIocs ? ` • Duy nhất: ${window._kpiUniqueIocs}` : '';
+        elIocSub.textContent = `${compIps} IP • ${compDoms} Domain • ${compCves} CVE • ${compShas} Hash (có thể lặp)${uniq}`;
+      }
 
       // 2. Lọc theo Trạng thái, Nguồn, Phân hệ Scope, Từ khóa
       const statusFilter = (document.getElementById('historyStatusFilter')?.value) || 'COMPLETED';
@@ -4616,8 +4639,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
         const pubTime = formatToLocalTime(art.sort_ts || art.published_at);
         const displayTime = formatToLocalTime(art.fetched_at || art.sort_ts);
 
-        const cisaNoticeHtml = (String(art.source || '').includes('CISA') && String(art.content || '').length < 1800)
-          ? `<div style="margin:0 0 10px; padding:7px 10px; border-radius:6px; background:var(--info-bg); border:1px solid var(--info-border); color:var(--info); font-size:11.5px;">Lưu ý: danh mục CISA KEV chỉ cung cấp bản tóm tắt khuyến cáo CVE kèm đường dẫn gốc từ hãng sản xuất. Bấm "Báo gốc ↗" để xem chi tiết kỹ thuật đầy đủ.</div>`
+        const isCisaArt = String(art.source || '').includes('CISA');
+        const cveMatch = String(art.title || '').match(/CVE-\d{4}-\d{4,7}/i) || String(art.article_id || '').match(/CVE-\d{4}-\d{4,7}/i);
+        const alreadyNvd = String(art.content || '').includes('=== CHI TIẾT KỸ THUẬT TỪ NVD API v2.0');
+        const cisaNoticeHtml = (isCisaArt && !alreadyNvd)
+          ? `<div style="margin:0 0 10px; padding:7px 10px; border-radius:6px; background:var(--info-bg); border:1px solid var(--info-border); color:var(--info); font-size:11.5px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <span>Nguồn CISA KEV chỉ cấp bản tóm tắt ngắn. Nạp thêm từ NVD API v2.0 để xem CVSS, CWE, phiên bản ảnh hưởng và link tham khảo.</span>
+              ${cveMatch ? `<button type="button" class="BtnMiniProof" style="border-color:var(--info-border); color:var(--info); font-weight:600;" onclick="enrichArticleFromNvd('${escapeHtml(art.article_id)}', '${escapeHtml(cveMatch[0].toUpperCase())}', this)">Nạp chi tiết NVD</button>` : ''}
+            </div>`
           : '';
 
         return `
@@ -4639,6 +4668,32 @@ HTML_PAGE = r"""<!DOCTYPE html>
       });
 
       document.getElementById('highlightedArticleView').innerHTML = htmlBlocks.join('');
+    }
+
+    async function enrichArticleFromNvd(articleId, cveId, btnEl) {
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Đang nạp NVD...'; }
+      try {
+        const res = await fetch('/api/articles/enrich-nvd', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ article_id: articleId, cve_id: cveId })
+        });
+        const d = await res.json();
+        if (d.status === 'success' && d.content) {
+          [articles, globalArchiveArticles].forEach(arr => {
+            const hit = (arr || []).find(a => a.article_id === articleId);
+            if (hit) hit.content = d.content;
+          });
+          renderHighlightedArticlesAndBuildProvenance(selectedIndices.map(i => articles[i]).filter(Boolean));
+          renderHistoryManager();
+        } else {
+          alert(d.message || 'Không thể nạp chi tiết từ NVD API.');
+          if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Nạp chi tiết NVD'; }
+        }
+      } catch (e) {
+        alert('Lỗi kết nối NVD API: ' + e.message);
+        if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Nạp chi tiết NVD'; }
+      }
     }
 
     function findArticleByIoc(iocVal) {
@@ -6477,6 +6532,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
       startBackgroundCountdown();
       await initProjectContext();
       await refreshKpiSummary();
+      await loadGlobalArchiveArticles(true);
+      renderHistoryManager();
       await loadMasterDefenseMatrix();
       switchDefenseScope('MASTER');
       fetchLiveDefenseStatus();
@@ -9241,6 +9298,17 @@ def api_refresh_articles():
 @app.post("/api/articles/crawl-ytd")
 def api_crawl_ytd(since: str = Query("2026-01-01")):
     return crawl_year_to_date_archive(since_date=since)
+
+
+class EnrichNvdRequest(BaseModel):
+    article_id: str
+    cve_id: str
+
+
+@app.post("/api/articles/enrich-nvd")
+def api_enrich_article_nvd(req: EnrichNvdRequest):
+    from cti_crawler_service import enrich_cisa_article_from_nvd
+    return enrich_cisa_article_from_nvd(req.article_id.strip(), req.cve_id.strip())
 
 
 @app.post("/api/articles/add")
