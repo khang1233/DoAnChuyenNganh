@@ -67,10 +67,15 @@ class LiveDefenseOrchestrator:
             total_articles = conn.execute("SELECT count(*) FROM articles_archive").fetchone()[0]
 
         from skill_bundle_packager import _is_safe_blockable_c2_ip
+        try:
+            from src.security.enrichment_service import _is_benign_indicator
+        except ImportError:
+            from cti_core.src.security.enrichment_service import _is_benign_indicator
 
         raw_mal_ips = list(dict.fromkeys([r["ioc_value"] for r in rows if r["ioc_type"] == "IP" and r["is_malicious"]]))
         mal_ips = [ip for ip in raw_mal_ips if _is_safe_blockable_c2_ip(ip)]
-        mal_doms = list(dict.fromkeys([r["ioc_value"] for r in rows if r["ioc_type"] == "DOMAIN" and r["is_malicious"]]))
+        raw_mal_doms = list(dict.fromkeys([r["ioc_value"] for r in rows if r["ioc_type"] == "DOMAIN" and r["is_malicious"]]))
+        mal_doms = [d for d in raw_mal_doms if not _is_benign_indicator(d, "DOMAIN")]
         cves = list(dict.fromkeys([r["ioc_value"] for r in rows if r["ioc_type"] == "CVE"]))
         shas = list(dict.fromkeys([r["ioc_value"] for r in rows if r["ioc_type"] == "SHA256"]))
         md5s = list(dict.fromkeys([r["ioc_value"] for r in rows if r["ioc_type"] == "MD5"]))

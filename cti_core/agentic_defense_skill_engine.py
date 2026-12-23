@@ -431,7 +431,7 @@ def generate_xai_defense_attribution(
             "feature_name": "Khấu Trừ Nguy Cơ Báo Động Giả (S_FPRisk)",
             "raw_score": s_fp,
             "weight_pct": 0.0,
-            "score_contrib": -s_fp,
+            "score_contrib": -s_fp if s_fp > 0 else 0.0,
             "direction": "NEGATIVE" if s_fp > 0 else "NEUTRAL",
             "interpretation": fp_summary,
         },
@@ -747,7 +747,7 @@ def build_agentic_defense_skill_package(
         "",
         f"- Các mẫu fixture đối chiếu trên đĩa nằm tại `examples/` (lọc theo stack dự án: `{', '.join(lang_keys) if lang_keys else 'python, javascript'}`); mã vá cụ thể cho bài báo này được trình bày trực tiếp ở Phần 1.",
         "",
-        "## PHẦN 6: GIẢI TRÌNH MINH BẠCH xAI (EXPLAINABLE AI & ATTRIBUTION AUDIT)",
+        "## PHẦN 5: GIẢI TRÌNH MINH BẠCH xAI (EXPLAINABLE AI & ATTRIBUTION AUDIT)",
         "",
         "> [!NOTE]",
         "> Khung giải trình xAI (Explainable AI) cung cấp tính minh bạch tuyệt đối cho các quyết định phòng thủ, triệt tiêu hoàn toàn bản chất 'hộp đen' (Black-Box AI) của các mô hình ngôn ngữ lớn.",
@@ -757,8 +757,9 @@ def build_agentic_defense_skill_package(
         "| :--- | :---: | :---: | :---: | :--- |",
     ])
     for fa in xai_audit.get("feature_attribution", []):
-        sign = "+" if fa["score_contrib"] >= 0 else ""
-        lines.append(f"| {fa['feature_name']} | {fa['raw_score']}đ | {fa['weight_pct']}% | {sign}{fa['score_contrib']}đ | {fa['interpretation']} |")
+        val_c = float(fa.get("score_contrib") or 0.0)
+        sign = "+" if val_c > 0 else ""
+        lines.append(f"| {fa['feature_name']} | {fa['raw_score']}đ | {fa['weight_pct']}% | {sign}{val_c:.1f}đ | {fa['interpretation']} |")
     lines.extend([
         "",
         "### 2. Trích Xuất Bằng Chứng Văn Bản Gốc (Grounding Evidence Citations)",

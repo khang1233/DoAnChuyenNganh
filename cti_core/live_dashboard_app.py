@@ -2598,6 +2598,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         const k = await res.json();
         window._kpiTotalArticles = k.total_articles ?? 0;
         window._kpiUniqueIocs = k.total_iocs ?? 0;
+        window._kpiPendingArticles = k.pending_articles ?? 0;
         const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
         setText('kpiTotalArticles', String(k.total_articles ?? 0));
         setText('kpiCompletedSub', `Đã học: ${k.completed_articles ?? 0} bài`);
@@ -4404,9 +4405,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
         displayedArticles = displayedArticles.filter(a => (a.status || 'pending') === statusFilterVal);
       }
       if (displayedArticles.length === 0) {
+        const totalPendingDb = Number(window._kpiPendingArticles || 0);
+        const extraPendingMsg = totalPendingDb > 0
+          ? `<br/><span style="color:var(--amber);">Còn <b>${totalPendingDb}</b> bài ở kho SQLite ngoài phạm vi đang lọc — chuyển sang <b>Toàn kho SQLite</b> ở mục 2 để xem hoặc xử lý tiếp.</span>`
+          : '';
         grid.innerHTML = `<div style="padding:22px; text-align:center; color:var(--text-muted); font-size:13px; line-height:1.6;">
           <div style="font-weight:600; color:var(--primary); margin-bottom:6px;">HÀNG ĐỢI LIVE TRỐNG</div>
-          Tất cả bài báo trong đợt quét đã được xử lý xong và lưu trữ trong mục <b>Lịch Sử</b> bên dưới.
+          Tất cả bài báo trong phạm vi hiện tại đã được xử lý xong và lưu trữ trong mục <b>2. Kho bài học</b> bên dưới.${extraPendingMsg}
         </div>`;
         return;
       }
@@ -10600,10 +10605,28 @@ def api_export_skill_md(scope: str = "SCOPE_WEB"):
                 media_type="text/markdown; charset=utf-8",
                 headers={"Content-Disposition": "attachment; filename=SKILL.md"}
             )
+    try:
+        from skill_bundle_packager import package_master_scope_skill
+        proj_ctx = _get_active_project_stack_context()
+        eff_scope = scope if scope and scope != "SCOPE_ALL" else proj_ctx.get("scope_id", "SCOPE_WEB")
+        bundle_dir = package_master_scope_skill(
+            scope_id=eff_scope,
+            detected_techs=proj_ctx.get("detected_techs") or ["Python", "JavaScript"],
+            runtime_versions=proj_ctx.get("runtime_versions") or {},
+        )
+        skill_file = Path(bundle_dir) / "SKILL.md"
+        if skill_file.exists():
+            return Response(
+                content=skill_file.read_text(encoding="utf-8", errors="ignore"),
+                media_type="text/markdown; charset=utf-8",
+                headers={"Content-Disposition": "attachment; filename=SKILL.md"}
+            )
+    except Exception:
+        pass
     master_suite_path = Path(__file__).resolve().parent.parent / "skills" / "agentic-defense-master-web-suite" / "SKILL.md"
-    if (scope in ["SCOPE_WEB", "SCOPE_ALL", ""]) and master_suite_path.exists():
+    if master_suite_path.exists():
         return Response(
-            content=master_suite_path.read_text(encoding="utf-8"),
+            content=master_suite_path.read_text(encoding="utf-8", errors="ignore"),
             media_type="text/markdown; charset=utf-8",
             headers={"Content-Disposition": "attachment; filename=SKILL.md"}
         )

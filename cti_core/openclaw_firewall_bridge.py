@@ -1467,19 +1467,24 @@ Write-Host "[HOAN TAT] He thong da quet sach cac socket ket noi toi cum C2." -Fo
         scope_id=scope,
     )
 
-    agentic_skill_md = build_agentic_defense_skill_package(
-        report_title=cur_meta["title"],
-        raw_text=mitre_d3fend,
-        high_risk_iocs=filtered_iocs,
-        mitre_tactics=[],
-        waf_rules=waf_rules,
-        suricata_rules=suricata_rules,
-        wazuh_rules=sigma_and_siem,
-        remediation_script=yara_remediation_stix,
-        scope_id=scope,
-        trust_audit=trust_audit,
-        xai_audit=xai_audit,
-    )
+    try:
+        from skill_bundle_packager import package_master_scope_skill
+        bundle_dir = package_master_scope_skill(scope_id=scope or "SCOPE_WEB")
+        agentic_skill_md = (Path(bundle_dir) / "SKILL.md").read_text(encoding="utf-8", errors="ignore")
+    except Exception:
+        agentic_skill_md = build_agentic_defense_skill_package(
+            report_title=cur_meta["title"],
+            raw_text=mitre_d3fend,
+            high_risk_iocs=filtered_iocs,
+            mitre_tactics=[],
+            waf_rules=waf_rules,
+            suricata_rules=suricata_rules,
+            wazuh_rules=sigma_and_siem,
+            remediation_script=yara_remediation_stix,
+            scope_id=scope,
+            trust_audit=trust_audit,
+            xai_audit=xai_audit,
+        )
 
     return {
         "all_enriched": top_enriched,
