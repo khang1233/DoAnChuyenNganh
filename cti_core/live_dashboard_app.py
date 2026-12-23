@@ -297,43 +297,43 @@ HTML_PAGE = r"""<!DOCTYPE html>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg-page: #0b0d10;
-      --bg-sidebar: #0e1116;
-      --bg-card: #12151b;
-      --bg-subtle: #161a22;
-      --bg-raised: #1c212b;
-      --bg-input: #0e1116;
-      --border-main: rgba(255, 255, 255, 0.08);
-      --border-dark: rgba(255, 255, 255, 0.14);
-      --border-focus: #58a6ff;
+      --bg-page: #f5f7fa;
+      --bg-sidebar: #ffffff;
+      --bg-card: #ffffff;
+      --bg-subtle: #f8fafc;
+      --bg-raised: #f1f5f9;
+      --bg-input: #ffffff;
+      --border-main: #e2e8f0;
+      --border-dark: #cbd5e1;
+      --border-focus: #1d4ed8;
 
-      --text-main: #edf0f4;
-      --text-secondary: #a8b2c0;
-      --text-muted: #7a8494;
+      --text-main: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #64748b;
 
-      --primary: #58a6ff;
-      --primary-hover: #79b8ff;
-      --primary-subtle: rgba(88, 166, 255, 0.12);
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --primary-subtle: #eff6ff;
 
-      --cta-bg: #f1f5f9;
-      --cta-text: #0b0d10;
-      --cta-hover: #ffffff;
+      --cta-bg: #0f172a;
+      --cta-text: #ffffff;
+      --cta-hover: #1e293b;
 
-      --amber: #e5a93c;
-      --amber-bg: rgba(229, 169, 60, 0.12);
-      --amber-border: rgba(229, 169, 60, 0.34);
+      --amber: #b45309;
+      --amber-bg: #fffbeb;
+      --amber-border: #fde68a;
 
-      --danger: #f0655e;
-      --danger-bg: rgba(240, 101, 94, 0.12);
-      --danger-border: rgba(240, 101, 94, 0.34);
+      --danger: #b91c1c;
+      --danger-bg: #fef2f2;
+      --danger-border: #fecaca;
 
-      --safe: #4cc38a;
-      --safe-bg: rgba(76, 195, 138, 0.12);
-      --safe-border: rgba(76, 195, 138, 0.32);
+      --safe: #15803d;
+      --safe-bg: #f0fdf4;
+      --safe-border: #bbf7d0;
 
-      --info: #58a6ff;
-      --info-bg: rgba(88, 166, 255, 0.12);
-      --info-border: rgba(88, 166, 255, 0.32);
+      --info: #1d4ed8;
+      --info-bg: #eff6ff;
+      --info-border: #bfdbfe;
 
       --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -341,18 +341,18 @@ HTML_PAGE = r"""<!DOCTYPE html>
       --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
       /* Backward compatibility aliases */
-      --green-main: #4cc38a;
-      --green-border: rgba(255, 255, 255, 0.12);
-      --green-dim: rgba(255, 255, 255, 0.08);
-      --bg-dark: #0b0d10;
-      --bg-box: #12151b;
-      --gold: #e5a93c;
-      --gold-light: #f0c060;
-      --pewter: #7a8494;
-      --fg-secondary: #58a6ff;
-      --fg-primary: #edf0f4;
-      --fg-dim: #7a8494;
-      --fg-error: #f0655e;
+      --green-main: #15803d;
+      --green-border: #cbd5e1;
+      --green-dim: #e2e8f0;
+      --bg-dark: #f5f7fa;
+      --bg-box: #ffffff;
+      --gold: #b45309;
+      --gold-light: #d97706;
+      --pewter: #64748b;
+      --fg-secondary: #1d4ed8;
+      --fg-primary: #0f172a;
+      --fg-dim: #64748b;
+      --fg-error: #b91c1c;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -373,8 +373,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: var(--bg-page); }
-    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 3px; }
-    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.24); }
+    ::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, 0.18); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(15, 23, 42, 0.32); }
 
     /* ================= TOP HEADER ================= */
     .TopNav {
@@ -469,7 +469,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     .CleanSelect:focus, .CleanInput:focus, select:focus, input[type="text"]:focus, input[type="number"]:focus, textarea:focus {
       border-color: var(--border-focus);
     }
-    .CleanSelect option { background: #141820; color: var(--text-main); }
+    .CleanSelect option { background: #ffffff; color: var(--text-main); }
 
     .CleanBtn {
       background: var(--bg-raised);
@@ -490,8 +490,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
       white-space: nowrap;
     }
     .CleanBtn:hover {
-      background: #232936;
-      border-color: rgba(255, 255, 255, 0.22);
+      background: #e2e8f0;
+      border-color: #94a3b8;
     }
     .CleanBtn:active { transform: scale(0.98); }
     .CleanBtn.active, .CleanBtn.btn-primary {
@@ -537,7 +537,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     .BtnMiniProof:hover {
       border-color: var(--border-dark);
       color: var(--text-main);
-      background: #232936;
+      background: #e2e8f0;
     }
 
     /* ================= PAGE CONTAINER & KPI STRIP ================= */
@@ -761,10 +761,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
       background: var(--bg-subtle);
     }
     .NavLink.active {
-      color: var(--text-main);
-      background: var(--bg-raised);
-      border-color: var(--border-dark);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      color: var(--cta-text);
+      background: var(--cta-bg);
+      border-color: var(--cta-bg);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.10);
     }
 
     /* ================= SLIM TELEMETRY STRIP ================= */
@@ -977,7 +977,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       cursor: pointer;
       text-decoration: none;
     }
-    .NavMenuItem:hover { background: rgba(255, 255, 255, 0.06); color: var(--text-main); }
+    .NavMenuItem:hover { background: var(--bg-raised); color: var(--text-main); }
     .NavMenuItem.danger { color: var(--danger); }
     .NavMenuItem.danger:hover { background: var(--danger-bg); }
 
@@ -1084,7 +1084,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       white-space: nowrap;
       margin-top: 3px;
     }
-    .BtnIocJump:hover { background: var(--info); color: #0b0d10; }
+    .BtnIocJump:hover { background: var(--info); color: #ffffff; }
     .flash-focus { outline: 2px solid var(--amber) !important; border-radius: 4px; }
 
     /* ================= AI BRIEF & TABLES ================= */
@@ -1138,7 +1138,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       vertical-align: middle;
       color: var(--text-secondary);
     }
-    tr:hover td { background: rgba(255, 255, 255, 0.025); }
+    tr:hover td { background: #f8fafc; }
     table.ScoreTable { font-size: 11.5px; }
     table.ScoreTable th { padding: 8px 8px; font-size: 10.5px; white-space: normal; line-height: 1.25; }
     table.ScoreTable td { padding: 7px 8px; }
@@ -1170,8 +1170,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
     .TabPanel.active { display: block; }
 
     pre {
-      background: var(--bg-page);
-      color: #d6dde7;
+      background: var(--bg-subtle);
+      color: var(--text-main);
       border: 1px solid var(--border-main);
       border-radius: 8px;
       padding: 14px 16px;
@@ -1220,7 +1220,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     .IocChip.ip-safe { border-color: var(--safe-border); color: var(--safe); background: var(--safe-bg); }
     .IocChip.cve { border-color: var(--amber-border); color: var(--amber); background: var(--amber-bg); }
     .IocChip.dom { border-color: var(--info-border); color: var(--info); background: var(--info-bg); }
-    .IocChip.hash { border-color: var(--info-border); color: #9ecbff; background: var(--info-bg); }
+    .IocChip.hash { border-color: var(--info-border); color: var(--info); background: var(--info-bg); }
 
     .UnifiedScopeBanner {
       padding: 12px 14px;
@@ -1521,7 +1521,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     </section>
 
     <!-- KHUNG THẨM ĐỊNH ĐỘ CHÍNH XÁC AI THEO YÊU CẦU (GROUND TRUTH ON-DEMAND) -->
-    <section class="CyberBox" id="sec-accuracy-verifier" style="display:none; max-width:1160px; margin:0 auto 26px; border:2px solid rgba(255,255,255,0.16); background:var(--bg-card); box-shadow:none;">
+    <section class="CyberBox" id="sec-accuracy-verifier" style="display:none; max-width:1160px; margin:0 auto 26px; border:1px solid var(--border-dark); background:var(--bg-card); box-shadow:0 1px 3px rgba(15,23,42,0.05);">
       <div class="BoxLegend" style="color:var(--text-main); font-weight:600;">
         THẨM ĐỊNH ĐỘ CHÍNH XÁC TÁC TỬ AI &amp; ĐỐI SOÁT GROUND TRUTH THEO YÊU CẦU
       </div>
@@ -1603,7 +1603,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
             </div>
             <div style="background:var(--bg-card); border:1px solid var(--border-main); border-radius:6px; padding:8px; text-align:center;">
               <div style="font-size:10.5px; color:var(--text-muted); font-weight:600;">F1-SCORE</div>
-              <div id="verifMetricF1" style="font-size:18px; font-weight:800; color:#e8edf3;">--%</div>
+              <div id="verifMetricF1" style="font-size:18px; font-weight:800; color:var(--text-main);">--%</div>
               <div style="font-size:9.5px; color:var(--text-muted);">Cân Bằng F1</div>
             </div>
             <div style="background:var(--bg-card); border:1px solid var(--border-main); border-radius:6px; padding:8px; text-align:center;">
@@ -1657,7 +1657,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
       <!-- Stepper Nav Bar (5 Bước mạch lạc) -->
       <div id="wizardStepperNav" style="display:flex; justify-content:space-between; align-items:center; margin:16px 0 24px 0; background:var(--bg-subtle); padding:12px 18px; border-radius:8px; border:1px solid var(--border-main); flex-wrap:wrap; gap:8px;">
-        <div id="stepBadge1" class="WizardStepBadge active" style="font-weight:700; padding:6px 12px; border-radius:20px; font-size:11.5px; background:#f1f5f9; color:#0b0d10;">
+        <div id="stepBadge1" class="WizardStepBadge active" style="font-weight:700; padding:6px 12px; border-radius:20px; font-size:11.5px; background:var(--cta-bg); color:var(--cta-text);">
           1. Chọn Model AI &amp; Phần Cứng
         </div>
         <span style="color:var(--text-muted); font-weight:bold;">&rarr;</span>
@@ -1752,7 +1752,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <button type="button" class="CleanBtn" style="padding:10px 18px; border:1px solid var(--border-dark); background:var(--bg-card); color:var(--text-secondary); border-radius:6px; cursor:pointer;" onclick="wizardGotoStep(0)">
             &larr; Quay Lại Bắt Đầu
           </button>
-          <button type="button" class="CleanBtn btn-primary" style="padding:12px 28px; font-weight:700; background:#f1f5f9; color:#0b0d10; border:none; border-radius:6px; cursor:pointer; box-shadow:none;" onclick="wizardConfirmStep1ModelAndProceed()">
+          <button type="button" class="CleanBtn btn-primary" style="padding:12px 28px; font-weight:700; background:var(--cta-bg); color:var(--cta-text); border:none; border-radius:6px; cursor:pointer; box-shadow:none;" onclick="wizardConfirmStep1ModelAndProceed()">
             [ XÁC NHẬN MODEL NÀY &amp; TIẾP TỤC BƯỚC 2: QUÉT MÃ NGUỒN &rarr; ]
           </button>
         </div>
@@ -1769,7 +1769,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
         <!-- Thẻ hiển thị Model AI đang được sử dụng để quét mã nguồn -->
         <div style="background:var(--info-bg); border:1px solid var(--info-border); border-radius:8px; padding:10px 16px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <div style="display:flex; align-items:center; gap:8px; font-size:13px; color:#9ecbff;">
+          <div style="display:flex; align-items:center; gap:8px; font-size:13px; color:var(--info);">
             <span class="AgentLedDot state-ready" id="step2AgentLedDot"></span>
             <span>Mô hình AI thực thi: <b id="step2ActiveModelName" style="color:var(--info);">auto-detect</b></span>
             <span style="color:#93c5fd;">&bull;</span>
@@ -1807,7 +1807,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
             </label>
             <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
               <input type="text" id="wizardInputTarget" class="CleanInput" style="flex:1; min-width:280px; font-family:monospace; padding:8px 12px; font-size:13px; border:1px solid var(--border-dark); border-radius:6px;" value="./target_projects/My_Website" oninput="debounceValidateFolder()" />
-              <button type="button" id="btnBrowseNativeFolder" class="CleanBtn" style="background:#f1f5f9; color:#0b0d10; font-weight:700; padding:8px 14px; border-radius:6px; border:none; cursor:pointer;" onclick="triggerBrowseNativeFolder()">
+              <button type="button" id="btnBrowseNativeFolder" class="CleanBtn" style="background:var(--cta-bg); color:var(--cta-text); font-weight:700; padding:8px 14px; border-radius:6px; border:none; cursor:pointer;" onclick="triggerBrowseNativeFolder()">
                 Duyệt File Explorer...
               </button>
               <button type="button" class="CleanBtn" style="background:var(--bg-card); color:var(--text-secondary); font-weight:600; padding:8px 12px; border-radius:6px; border:1px solid var(--border-dark); cursor:pointer;" onclick="openDirectoryBrowserModal()">
@@ -1829,7 +1829,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
         <!-- Nút Bắt đầu quét -->
         <div style="text-align:center; margin:18px 0 16px;">
-          <button type="button" id="btnRunStep1" class="CleanBtn btn-primary" style="padding:14px 44px; font-size:16px; font-weight:700; background:#f1f5f9; color:#0b0d10; border:none; border-radius:6px; cursor:pointer; box-shadow:none; transition:all 0.2s;" onclick="wizardExecuteStep2Scan()">
+          <button type="button" id="btnRunStep1" class="CleanBtn btn-primary" style="padding:14px 44px; font-size:16px; font-weight:700; background:var(--cta-bg); color:var(--cta-text); border:none; border-radius:6px; cursor:pointer; box-shadow:none; transition:all 0.2s;" onclick="wizardExecuteStep2Scan()">
             [ BẮT ĐẦU QUÉT DỰ ÁN ]
           </button>
           <div style="margin-top:8px; font-size:12.5px; color:var(--text-muted);">
@@ -1856,13 +1856,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
         </div>
 
         <!-- Live Streaming Terminal -->
-        <div id="wzScanAgentTerminal" style="display:none; background:#090b0f; color:#38bdf8; font-family:monospace; font-size:12px; padding:14px; border-radius:6px; min-height:140px; max-height:200px; overflow-y:auto; border:1px solid #1e293b; line-height:1.7; margin-bottom:16px;">
+        <div id="wzScanAgentTerminal" style="display:none; background:#0f172a; color:#38bdf8; font-family:monospace; font-size:12px; padding:14px; border-radius:6px; min-height:140px; max-height:200px; overflow-y:auto; border:1px solid #1e293b; line-height:1.7; margin-bottom:16px;">
           <div style="color:var(--text-muted);">[KHỞI TẠO] Sẵn sàng kích hoạt Tác tử AI Codebase Inspector...</div>
         </div>
 
         <!-- Khung Kết quả & Điểm mấu chốt (Hiện ra sau khi quét xong) -->
         <div id="wzScanResultSummary" style="display:none; background:var(--bg-subtle); border:1px solid var(--info-border); border-radius:8px; padding:16px; margin-bottom:18px;">
-          <div style="font-size:13px; font-weight:700; color:#9ecbff; margin-bottom:10px; border-bottom:1px solid var(--border-main); padding-bottom:6px;">
+          <div style="font-size:13px; font-weight:700; color:var(--info); margin-bottom:10px; border-bottom:1px solid var(--border-main); padding-bottom:6px;">
             KẾT QUẢ ĐỊNH DANH MÃ NGUỒN &amp; ĐIỂM MẤU CHỐT CỦA DỰ ÁN
           </div>
           
@@ -1891,7 +1891,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
           </div>
 
           <!-- Kết luận tác tử AI -->
-          <div style="background:var(--info-bg); border:1px solid var(--info-border); border-radius:6px; padding:12px; font-size:13px; color:#9ecbff; line-height:1.6;">
+          <div style="background:var(--info-bg); border:1px solid var(--info-border); border-radius:6px; padding:12px; font-size:13px; color:var(--info); line-height:1.6;">
             <b>KẾT LUẬN CỦA TÁC TỬ AI:</b>
             <span id="wzVerdictText">Dự án được xác định là Ứng dụng Web Đa Tầng (Full-Stack Web). Đã tự động gán phân hệ khuyến nghị: Scope A: Web &amp; API Layer.</span>
           </div>
@@ -1933,7 +1933,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
                 <b style="color:var(--text-main); font-size:14px;">Scope A: Phân Hệ Ứng Dụng Web &amp; API Layer</b>
                 <span id="scopeWebRecBadge" style="background:var(--safe-bg); color:var(--safe); font-size:11px; font-weight:700; padding:2px 8px; border-radius:4px;">[KHUYẾN NGHỊ TÁC TỬ]</span>
-                <span id="scopeWebSelectedBadge" style="background:#f1f5f9; color:#0b0d10; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">ĐÃ CHỌN</span>
+                <span id="scopeWebSelectedBadge" style="background:var(--cta-bg); color:var(--cta-text); font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">ĐÃ CHỌN</span>
               </div>
               <div style="font-size:12.5px; color:var(--text-secondary); line-height:1.5;">
                 Dành cho các ứng dụng Web (PHP, Node.js, Python, Java). Trọng tâm phòng thủ: SQL Injection, RCE, Webshell, Path Traversal, SSRF, XSS và các lỗ hổng web nóng.
@@ -1947,7 +1947,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <div style="flex:1;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
                 <b style="color:var(--text-main); font-size:14px;">Scope B: Phân Hệ Hạ Tầng Mạng &amp; Vành Đai C2</b>
-                <span id="scopeNetSelectedBadge" style="display:none; background:#f1f5f9; color:#0b0d10; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">ĐÃ CHỌN</span>
+                <span id="scopeNetSelectedBadge" style="display:none; background:var(--cta-bg); color:var(--cta-text); font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">ĐÃ CHỌN</span>
               </div>
               <div style="font-size:12.5px; color:var(--text-secondary); line-height:1.5;">
                 Dành cho hạ tầng mạng, Docker, Nginx, VPN, Gateway và tường lửa biên. Trọng tâm: Botnet Mirai, C2 churn rate, DDoS, quét cổng và brute-force.
@@ -1961,7 +1961,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <div style="flex:1;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
                 <b style="color:var(--text-main); font-size:14px;">Scope C: Phân Hệ Máy Chủ &amp; Thiết Bị Đầu Cuối (Host Identity)</b>
-                <span id="scopeEndSelectedBadge" style="display:none; background:#f1f5f9; color:#0b0d10; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">ĐÃ CHỌN</span>
+                <span id="scopeEndSelectedBadge" style="display:none; background:var(--cta-bg); color:var(--cta-text); font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">ĐÃ CHỌN</span>
               </div>
               <div style="font-size:12.5px; color:var(--text-secondary); line-height:1.5;">
                 Dành cho ứng dụng Desktop, Active Directory, máy chủ nội bộ. Trọng tâm: Ransomware, leo thang đặc quyền, đánh cắp mật khẩu (Mimikatz), EDR evasion.
@@ -1975,7 +1975,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <div style="flex:1;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
                 <b style="color:var(--text-main); font-size:14px;">Scope D: Phân Hệ Phần Cứng Nhúng, Firmware &amp; Base Layer</b>
-                <span id="scopeHwSelectedBadge" style="display:none; background:#f1f5f9; color:#0b0d10; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">ĐÃ CHỌN</span>
+                <span id="scopeHwSelectedBadge" style="display:none; background:var(--cta-bg); color:var(--cta-text); font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">ĐÃ CHỌN</span>
               </div>
               <div style="font-size:12.5px; color:var(--text-secondary); line-height:1.5;">
                 Dành cho thiết bị nhúng, IoT, vi điều khiển, SCADA, BIOS/UEFI. Trọng tâm: Supply chain, lỗ hổng vi mã, can thiệp bộ nhớ phần cứng.
@@ -1989,7 +1989,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <button type="button" class="CleanBtn" style="padding:10px 18px; border:1px solid var(--border-dark); background:var(--bg-card); color:var(--text-secondary); border-radius:6px; cursor:pointer;" onclick="wizardGotoStep(2)">
             &larr; Quay Lại Bước 2
           </button>
-          <button type="button" class="CleanBtn btn-primary" style="padding:12px 28px; font-weight:700; background:#f1f5f9; color:#0b0d10; border:none; border-radius:6px; cursor:pointer; box-shadow:none;" onclick="wizardGotoStep(4)">
+          <button type="button" class="CleanBtn btn-primary" style="padding:12px 28px; font-weight:700; background:var(--cta-bg); color:var(--cta-text); border:none; border-radius:6px; cursor:pointer; box-shadow:none;" onclick="wizardGotoStep(4)">
             [ TIẾP TỤC: THIẾT LẬP THỜI GIAN (BƯỚC 4) &rarr; ]
           </button>
         </div>
@@ -2006,10 +2006,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
         <!-- 1. Tần suất quét ngầm thích ứng -->
         <div style="background:var(--info-bg); border:1px solid var(--info-border); border-radius:8px; padding:16px; margin-bottom:16px;">
-          <div style="font-size:13px; font-weight:700; color:#9ecbff; margin-bottom:8px;">
+          <div style="font-size:13px; font-weight:700; color:var(--info); margin-bottom:8px;">
             1. TẦN SUẤT TỰ ĐỘNG QUÉT BÀI BÁO MỚI (BACKGROUND CADENCE)
           </div>
-          <div id="wzCadenceAdviceBox" style="font-size:12.5px; color:#9ecbff; line-height:1.6; margin-bottom:12px;">
+          <div id="wzCadenceAdviceBox" style="font-size:12.5px; color:var(--info); line-height:1.6; margin-bottom:12px;">
             Dự án Web Application đối mặt trực tiếp với Internet công cộng &rarr; Đề xuất tối ưu: <b>Mỗi 6 giờ</b> (Mặc định).
           </div>
           <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
@@ -2053,7 +2053,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
           <button type="button" class="CleanBtn" style="padding:10px 18px; border:1px solid var(--border-dark); background:var(--bg-card); color:var(--text-secondary); border-radius:6px; cursor:pointer;" onclick="wizardGotoStep(3)">
             &larr; Quay Lại Bước 3
           </button>
-          <button type="button" class="CleanBtn btn-primary" style="padding:12px 28px; font-weight:700; background:#f1f5f9; color:#0b0d10; border:none; border-radius:6px; cursor:pointer; box-shadow:none;" onclick="wizardGotoStep(5)">
+          <button type="button" class="CleanBtn btn-primary" style="padding:12px 28px; font-weight:700; background:var(--cta-bg); color:var(--cta-text); border:none; border-radius:6px; cursor:pointer; box-shadow:none;" onclick="wizardGotoStep(5)">
             [ TIẾP TỤC: CÀO BÁO &amp; ĐỐI SOÁT (BƯỚC 5) &rarr; ]
           </button>
         </div>
@@ -2501,7 +2501,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
             </div>
           </div>
 
-          <pre id="wafLiveConsole" style="background:#090b0f; color:#4cc38a; padding:12px; border-radius:4px; font-family:'JetBrains Mono',monospace; font-size:12px; max-height:220px; overflow-y:auto; white-space:pre-wrap; margin-bottom:12px;">[WAF PROXY READY] Sẵn sàng nhận gói tin kiểm thử trên cổng 8766. Nhấn một trong các nút kiểm thử phía trên để kích hoạt mô phỏng tấn công thời gian thực.</pre>
+          <pre id="wafLiveConsole" style="background:#0f172a; color:#4cc38a; padding:12px; border-radius:4px; font-family:'JetBrains Mono',monospace; font-size:12px; max-height:220px; overflow-y:auto; white-space:pre-wrap; margin-bottom:12px;">[WAF PROXY READY] Sẵn sàng nhận gói tin kiểm thử trên cổng 8766. Nhấn một trong các nút kiểm thử phía trên để kích hoạt mô phỏng tấn công thời gian thực.</pre>
 
           <!-- BẢNG NHẬT KÝ ĐÁNH CHẶN GẦN ĐÂY -->
           <div style="font-size:12px; font-weight:700; color:var(--text-muted); margin-bottom:6px; text-transform:uppercase;">
@@ -4145,7 +4145,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       }
       const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       panel.innerHTML = `
-        <div style="font-weight:700; color:#9ecbff; font-size:12.5px; margin-bottom:8px;">CHUỖI SUY LUẬN CỦA AI AGENT (NGỮ CẢNH &rarr; TẤN CÔNG &rarr; PHÒNG TRÁNH &rarr; SKILL)</div>
+        <div style="font-weight:700; color:var(--info); font-size:12.5px; margin-bottom:8px;">CHUỖI SUY LUẬN CỦA AI AGENT (NGỮ CẢNH &rarr; TẤN CÔNG &rarr; PHÒNG TRÁNH &rarr; SKILL)</div>
         <div style="display:grid; gap:8px;">
           <div style="background:var(--bg-card); border:1px solid var(--border-main); border-radius:6px; padding:10px;">
             <div style="font-weight:700; font-size:12px; color:var(--text-main); margin-bottom:4px;">1. Phân tích Ngữ cảnh &amp; Kế hoạch Điều tra</div>
@@ -5507,7 +5507,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
               </div>
               <div style="background:var(--bg-card); padding:8px 10px; border:1px solid var(--border-main); border-radius:4px;">
                 <span style="color:var(--text-muted);">3. Bằng chứng kỹ thuật (S_Evid):</span><br>
-                <b style="color:#9ecbff; font-size:14px;">${sEvid} đ</b> <span style="color:var(--text-muted);">(Trọng số 30%)</span>
+                <b style="color:var(--info); font-size:14px;">${sEvid} đ</b> <span style="color:var(--text-muted);">(Trọng số 30%)</span>
                 ${makeLossTag(evidLoss, 30, evidContrib)}
               </div>
               <div style="background:var(--bg-card); padding:8px 10px; border:1px solid var(--border-main); border-radius:4px;">
@@ -6460,7 +6460,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
             </p>
             <div style="background:var(--bg-raised); border-radius:8px; padding:12px 16px; font-size:13px; color:var(--text-secondary);">
               Để khởi động lại hệ thống, mở Terminal tại thư mục dự án và chạy:<br/>
-              <code style="display:inline-block; margin-top:8px; background:#090b0f; color:#4ade80; padding:6px 18px; border-radius:6px; font-family:monospace; font-weight:700; font-size:14px;">cti</code>
+              <code style="display:inline-block; margin-top:8px; background:#0f172a; color:#4ade80; padding:6px 18px; border-radius:6px; font-family:monospace; font-weight:700; font-size:14px;">cti</code>
             </div>
           </div>
         </div>
@@ -7390,7 +7390,7 @@ let wzIsProjectConfigured = false;
             <div style="font-size:12.5px; color:var(--danger); line-height:1.5;">
               <b>Chưa phát hiện phần mềm Ollama trên máy này:</b> Để chạy các mô hình AI Local (Qwen / Gemma / DeepSeek), vui lòng cài Ollama. Nếu muốn chạy ngay không cần cài đặt, bạn có thể chọn <b>CTI Heuristic Engine</b> ở Cấp Độ 3.
             </div>
-            <a href="https://ollama.com/download" target="_blank" style="background:var(--danger); color:#0b0d10; text-decoration:none; font-size:12px; font-weight:700; padding:6px 14px; border-radius:6px; white-space:nowrap;">Tải Ollama</a>
+            <a href="https://ollama.com/download" target="_blank" style="background:var(--danger); color:#ffffff; text-decoration:none; font-size:12px; font-weight:700; padding:6px 14px; border-radius:6px; white-space:nowrap;">Tải Ollama</a>
           </div>
         `;
       }
@@ -7417,7 +7417,7 @@ let wzIsProjectConfigured = false;
           const isChecked = (m.id === activeVal);
           const isHeuristic = (m.id === 'cti-heuristic-engine' || m.is_heuristic);
           const pullBtn = (!m.is_installed && !isHeuristic)
-            ? `<button type="button" class="btn-pull-model" onclick="event.preventDefault(); event.stopPropagation(); pullOllamaModel('${m.id}')" style="background:#f1f5f9; color:#0b0d10; font-size:10.5px; font-weight:700; border:none; border-radius:4px; padding:3px 10px; cursor:pointer; display:inline-flex; align-items:center; gap:4px;" title="Tự động tải mô hình này qua ollama pull">Cài Đặt (ollama pull)</button>`
+            ? `<button type="button" class="btn-pull-model" onclick="event.preventDefault(); event.stopPropagation(); pullOllamaModel('${m.id}')" style="background:var(--cta-bg); color:var(--cta-text); font-size:10.5px; font-weight:700; border:none; border-radius:4px; padding:3px 10px; cursor:pointer; display:inline-flex; align-items:center; gap:4px;" title="Tự động tải mô hình này qua ollama pull">Cài Đặt (ollama pull)</button>`
             : '';
           const readyBadge = m.is_installed
             ? `<span style="background:var(--safe-bg); color:var(--safe); font-weight:700; font-size:10.5px; padding:2px 8px; border-radius:4px;">ĐÃ SẴN SÀNG</span>`
@@ -7446,16 +7446,16 @@ let wzIsProjectConfigured = false;
                     <b style="color:#10b981;">&lt; 2 ms (Tức thì)</b>
                   </div>
                   <div style="background:var(--bg-raised); border-radius:4px; height:7px; overflow:hidden;">
-                    <div style="background:linear-gradient(90deg, #34d399, #059669); width:100%; height:100%;"></div>
+                    <div style="background:var(--safe); width:100%; height:100%;"></div>
                   </div>
                 </div>
                 <div>
                   <div style="display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:4px;">
                     <span style="color:var(--text-secondary); font-weight:600;">Tài Nguyên Sử Dụng:</span>
-                    <b style="color:#e8edf3;">0% GPU • 15 MB RAM</b>
+                    <b style="color:var(--text-main);">0% GPU • 15 MB RAM</b>
                   </div>
                   <div style="background:var(--bg-raised); border-radius:4px; height:7px; overflow:hidden;">
-                    <div style="background:linear-gradient(90deg, #a78bfa, #e8edf3); width:5%; height:100%;"></div>
+                    <div style="background:var(--info); width:5%; height:100%;"></div>
                   </div>
                 </div>
               </div>
@@ -7483,7 +7483,7 @@ let wzIsProjectConfigured = false;
                     <b style="color:#10b981;">${speedScore} t/s</b>
                   </div>
                   <div style="background:var(--bg-raised); border-radius:4px; height:7px; overflow:hidden;">
-                    <div style="background:linear-gradient(90deg, #34d399, #059669); width:${Math.min(100, Math.round((speedScore / 60) * 100))}%; height:100%;"></div>
+                    <div style="background:var(--safe); width:${Math.min(100, Math.round((speedScore / 60) * 100))}%; height:100%;"></div>
                   </div>
                 </div>
 
@@ -7491,10 +7491,10 @@ let wzIsProjectConfigured = false;
                 <div>
                   <div style="display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:4px;">
                     <span style="color:var(--text-secondary); font-weight:600;">Chiếm Dụng Bộ Nhớ:</span>
-                    <b style="color:#e8edf3;">${vramScore > 0 ? vramScore + ' GB VRAM' : '1.5 GB RAM (CPU Mode)'}</b>
+                    <b style="color:var(--text-main);">${vramScore > 0 ? vramScore + ' GB VRAM' : '1.5 GB RAM (CPU Mode)'}</b>
                   </div>
                   <div style="background:var(--bg-raised); border-radius:4px; height:7px; overflow:hidden;">
-                    <div style="background:linear-gradient(90deg, #a78bfa, #e8edf3); width:${vramScore > 0 ? Math.min(100, Math.round((vramScore / 8) * 100)) : 18}%; height:100%;"></div>
+                    <div style="background:var(--info); width:${vramScore > 0 ? Math.min(100, Math.round((vramScore / 8) * 100)) : 18}%; height:100%;"></div>
                   </div>
                 </div>
               </div>
@@ -7513,7 +7513,7 @@ let wzIsProjectConfigured = false;
                 </div>
                 <div style="display:flex; gap:6px; align-items:center;">
                   ${readyBadge}
-                  ${m.badge ? `<span style="background:var(--info-bg); color:#9ecbff; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">${m.badge}</span>` : ''}
+                  ${m.badge ? `<span style="background:var(--info-bg); color:var(--info); font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:4px;">${m.badge}</span>` : ''}
                 </div>
               </div>
 
@@ -7548,18 +7548,18 @@ let wzIsProjectConfigured = false;
       if (adviceBox) {
         if (isAll) {
           adviceBox.innerHTML = `
-            Tác tử AI nhận diện: Bạn đang kích hoạt chế độ <b style="color:#7e22ce;">TOÀN DIỆN: TẤT CẢ CÁC PHÂN HỆ</b> (Web + Mạng + Máy Chủ + Phần Cứng).
-            <br/>&rarr; Tần suất khuyến nghị đồng bộ: <b style="color:#9ecbff;">Mỗi 6 giờ (21,600s)</b> nhằm kiểm soát toàn diện mọi bề mặt tấn công.
+            Tác tử AI nhận diện: Bạn đang kích hoạt chế độ <b style="color:var(--info);">TOÀN DIỆN: TẤT CẢ CÁC PHÂN HỆ</b> (Web + Mạng + Máy Chủ + Phần Cứng).
+            <br/>&rarr; Tần suất khuyến nghị đồng bộ: <b style="color:var(--info);">Mỗi 6 giờ (21,600s)</b> nhằm kiểm soát toàn diện mọi bề mặt tấn công.
           `;
         } else if (isMulti) {
           adviceBox.innerHTML = `
             Tác tử AI nhận diện: Bạn đã chọn <b style="color:var(--info);">${wzSelectedScopes.length} phân hệ an ninh tích hợp</b> (${wzSelectedScopes.join(', ')}).
-            <br/>&rarr; Tần suất tối ưu theo phân hệ nhạy cảm nhất: <b style="color:#9ecbff;">${rec.default_label}</b>.
+            <br/>&rarr; Tần suất tối ưu theo phân hệ nhạy cảm nhất: <b style="color:var(--info);">${rec.default_label}</b>.
           `;
         } else if (rec) {
           adviceBox.innerHTML = `
             Tác tử AI nhận diện: Dự án thuộc phân hệ <b>${rec.scope_name}</b> (${rec.desc})
-            <br/>&rarr; Tần suất tự động quét ngầm tối ưu: <b style="color:#9ecbff;">${rec.default_label}</b>.
+            <br/>&rarr; Tần suất tự động quét ngầm tối ưu: <b style="color:var(--info);">${rec.default_label}</b>.
           `;
         }
       }
@@ -8277,7 +8277,7 @@ let wzIsProjectConfigured = false;
             if (progDetail) progDetail.textContent = "Tổng hợp kết quả thẩm định kiến trúc và đề xuất đối sách phòng thủ...";
             if (!logStage4 && term) {
               logStage4 = true;
-              term.innerHTML += `<div style="color:#a78bfa; margin-top:4px;">[SCOPE CLASSIFIER] Đang tổng hợp phân hệ phòng thủ tối ưu cho dự án...</div>`;
+              term.innerHTML += `<div style="color:#60a5fa; margin-top:4px;">[SCOPE CLASSIFIER] Đang tổng hợp phân hệ phòng thủ tối ưu cho dự án...</div>`;
               term.scrollTop = term.scrollHeight;
             }
           }
@@ -9145,7 +9145,7 @@ let wzIsProjectConfigured = false;
         </button>
         <div style="display:flex; gap:10px;">
           <button type="button" class="CleanBtn" style="padding:8px 16px; font-size:13px;" onclick="closeDirectoryBrowserModal()">Hủy</button>
-          <button type="button" class="CleanBtn btn-primary" style="padding:8px 24px; font-weight:700; background:#f1f5f9; color:#0b0d10; font-size:13px; border:none; border-radius:4px; cursor:pointer;" onclick="confirmSelectedModalDir()">
+          <button type="button" class="CleanBtn btn-primary" style="padding:8px 24px; font-weight:700; background:var(--cta-bg); color:var(--cta-text); font-size:13px; border:none; border-radius:4px; cursor:pointer;" onclick="confirmSelectedModalDir()">
             [ CHỌN THƯ MỤC NÀY ]
           </button>
         </div>
