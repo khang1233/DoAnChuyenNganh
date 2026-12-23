@@ -2629,7 +2629,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
         window._kpiTotalArticles = k.total_articles ?? 0;
         window._kpiUniqueIocs = k.total_iocs ?? 0;
         window._kpiPendingArticles = k.pending_articles ?? 0;
-        if (historyViewMode === 'GLOBAL' && (k.total_articles ?? 0) !== globalArchiveArticles.length && !window._syncingGlobalArchive) {
+        const gTotal = globalArchiveArticles.length;
+        const gDone = globalArchiveArticles.filter(a => a.status === 'completed').length;
+        const gProc = globalArchiveArticles.filter(a => a.status === 'processing').length;
+        const kTotal = k.total_articles ?? 0;
+        const kDone = k.completed_articles ?? 0;
+        const kProc = k.processing_articles ?? 0;
+        if (historyViewMode === 'GLOBAL' && (kTotal !== gTotal || kDone !== gDone || kProc !== gProc) && !window._syncingGlobalArchive) {
           window._syncingGlobalArchive = true;
           loadGlobalArchiveArticles(true).then(() => {
             window._syncingGlobalArchive = false;
