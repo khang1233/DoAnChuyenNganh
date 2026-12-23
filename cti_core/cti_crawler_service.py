@@ -246,7 +246,30 @@ def _extract_verbatim_article_excerpt(raw_html: str, max_ioc_lines: int = 24) ->
     if not lines:
         return ""
 
-    return "\n\n".join(lines)[:25000]
+    # Giữ lại các liên kết tham chiếu kỹ thuật/advisory/bản vá gốc (bỏ mạng xã hội, quảng cáo & link ảnh)
+    _social_skip = (
+        "twitter.com", "x.com", "linkedin.com", "facebook.com", "news.google.com",
+        "t.me", "youtube.com", "instagram.com", "reddit.com", "doubleclick",
+        "thehackernews.com/search", "thehackernews.com/p/", "feeds.feedburner",
+        "thehackernews.com/20", "thehackernews.uk", "webinars.thehackernews",
+        "blogger.googleusercontent.com", "securelist.com/feed", "mailto:", "javascript:",
+    )
+    ref_links: List[str] = []
+    for href_m in re.finditer(r'<a\b[^>]*href=[\'"](https?://[^\'"]+)[\'"]', cleaned, flags=re.IGNORECASE):
+        u = html.unescape(href_m.group(1)).strip()
+        lu = u.lower()
+        if any(sk in lu for sk in _social_skip) or re.search(r"\.(?:jpg|jpeg|png|webp|gif|svg)(?:\?|$)", lu):
+            continue
+        if u not in ref_links:
+            ref_links.append(u)
+        if len(ref_links) >= 15:
+            break
+
+    full_out = "\n\n".join(lines)
+    if ref_links:
+        full_out = full_out + "\n\nLiên kết kỹ thuật & bản vá gốc (References):\n" + "\n".join(f"- {u}" for u in ref_links)
+
+    return full_out[:25000]
 
 
 def _init_archive_db() -> None:

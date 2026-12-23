@@ -322,7 +322,7 @@ class MultiProviderLLMBrain:
             "options": {
                 "temperature": temperature,
                 "num_predict": int(num_predict),
-                "num_ctx": 4096,
+                "num_ctx": 8192,
             },
         }
         if "qwen3" in model.lower():
