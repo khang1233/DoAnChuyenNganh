@@ -2599,6 +2599,13 @@ HTML_PAGE = r"""<!DOCTYPE html>
         window._kpiTotalArticles = k.total_articles ?? 0;
         window._kpiUniqueIocs = k.total_iocs ?? 0;
         window._kpiPendingArticles = k.pending_articles ?? 0;
+        if (historyViewMode === 'GLOBAL' && (k.total_articles ?? 0) !== globalArchiveArticles.length && !window._syncingGlobalArchive) {
+          window._syncingGlobalArchive = true;
+          loadGlobalArchiveArticles(true).then(() => {
+            window._syncingGlobalArchive = false;
+            renderHistoryManager();
+          }).catch(() => { window._syncingGlobalArchive = false; });
+        }
         const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
         setText('kpiTotalArticles', String(k.total_articles ?? 0));
         setText('kpiCompletedSub', `Đã học: ${k.completed_articles ?? 0} bài`);
@@ -3585,6 +3592,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
         articles = newArticles;
         allHistoryArticles = articles.slice();
+        if (sourceFilter === 'ALL') {
+          await loadGlobalArchiveArticles(true);
+        }
 
         renderSourceWebsites();
         renderNewsGrid();
@@ -3827,7 +3837,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         const dbTot = window._kpiTotalArticles || list.length;
         elTotalSub.textContent = (historyViewMode === 'PROJECT')
           ? `Đang lọc theo phân hệ dự án • Tổng SQLite: ${dbTot} bài`
-          : `Toàn bộ 3 năm lưu trong CSDL SQLite`;
+          : `Toàn bộ bài báo lưu trong CSDL SQLite`;
       }
       if (elRange) elRange.textContent = `${oldestDate} đến ${newestDate}`;
       if (elOldNew) {
@@ -3962,7 +3972,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         let iocCellHtml = '';
         if (isDone) {
           iocCellHtml = summaryCounts.length > 0
-            ? `<div style="font-size:11.5px; margin-bottom:4px; color:var(--safe); font-weight:700;">Đã xác thực OSINT: ${summaryCounts.join(' &bull; ')}</div><div>${chips.slice(0, 4).join('')}</div>`
+            ? `<div style="font-size:11.5px; margin-bottom:4px; color:var(--safe); font-weight:700;">Đã xác thực OSINT: ${summaryCounts.join(' &bull; ')}</div><div style="display:flex; flex-wrap:wrap; gap:4px;">${chips.slice(0, 4).join(' ')}</div>`
             : `<span style="color:var(--text-muted); font-size:12px;">Báo cáo ngữ cảnh chung</span>`;
         } else if (art.status === 'processing') {
           iocCellHtml = `<div style="font-size:12px; color:var(--info); font-weight:600;">Đang bóc tách &amp; tra cứu 5 nguồn...</div>`;

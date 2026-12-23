@@ -470,6 +470,7 @@ def tool6_extract_iocs_hybrid(raw_text: str) -> List[ExtractedIOC]:
     """
     extracted: List[ExtractedIOC] = []
     seen = set()
+    raw_text = re.sub(r"\[IMAGE:\s*https?://[^\]]+\]", " ", raw_text or "", flags=re.IGNORECASE)
     malware_fams = detect_malware_families_in_text(raw_text)
     fam_context = f" liên quan dòng mã độc {malware_fams[0]}" if malware_fams else ""
 

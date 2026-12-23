@@ -479,8 +479,8 @@ def test_wizard_crawl_scope_supports_custom_months_window(monkeypatch):
         assert len(returned_ids) == 15
         assert all(aid.startswith("recent-m-") for aid in returned_ids)
         if ytd_calls:
-            assert ytd_calls[0][1] <= 30
-            assert ytd_calls[0][2] <= 20
+            assert ytd_calls[0][1] <= 80
+            assert ytd_calls[0][2] <= 80
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -909,4 +909,36 @@ def test_api_kpi_summary_returns_live_schema(monkeypatch):
         assert "tools" in data and isinstance(data["tools"], dict)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_is_same_event_keeps_distinct_cves_separate():
+    import cti_crawler_service
+
+    sig_a = cti_crawler_service._event_signature("[CVE-2026-152070] Acronis Cyber Protect Windows Privilege Escalation Vulnerability")
+    sig_b = cti_crawler_service._event_signature("[CVE-2026-146879] Mitel MiCollab Windows Hard-coded Credentials Vulnerability")
+    sig_c = cti_crawler_service._event_signature("Details on CVE-2026-152070 Acronis Windows patch bypass")
+
+    assert cti_crawler_service._is_same_event(sig_a, sig_b) is False
+    assert cti_crawler_service._is_same_event(sig_a, sig_c) is True
+
+
+def test_extract_iocs_ignores_image_markers():
+    import cti_ai_agent
+    import cti_crawler_service
+
+    sample = (
+        "SentinelOne Agent Core version 25.1.4.434 was discussed here. "
+        "[IMAGE: https://images.contentstack.io/v3/assets/blt/pic.png] "
+        "Real indicator: evil-c2[.]example[.]com and CVE-2026-152070."
+    )
+    extracted = cti_ai_agent.tool6_extract_iocs_hybrid(sample)
+    vals = {e.value.lower() for e in extracted}
+    assert not any("contentstack.io" in v for v in vals)
+    assert "25.1.4.434" not in vals
+    assert "cve-2026-152070" in vals
+
+    counts = cti_crawler_service._count_real_iocs(sample)
+    assert counts["ips"] == 0
+    assert counts["cves"] == 1
+    assert not any("contentstack.io" in d.lower() for d in counts["sample_domains"])
 

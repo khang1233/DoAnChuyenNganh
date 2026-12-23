@@ -976,11 +976,11 @@ def wizard_crawl_scope(
         margin_days = max(7, lookback_days - min(30, max(7, lookback_days // 3)))
         target_margin_date = (now_dt - timedelta(days=margin_days)).strftime("%Y-%m-%d")
         if months_val <= 2:
-            min_window_count, min_scope_count, cap_thn, cap_cisa = 12, 6, 30, 20
+            min_window_count, min_scope_count, cap_thn, cap_cisa = 12, 6, 80, 80
         elif months_val <= 6:
-            min_window_count, min_scope_count, cap_thn, cap_cisa = 25, 10, 60, 45
+            min_window_count, min_scope_count, cap_thn, cap_cisa = 25, 10, 120, 100
         else:
-            min_window_count, min_scope_count, cap_thn, cap_cisa = 35, 15, 120, 100
+            min_window_count, min_scope_count, cap_thn, cap_cisa = 35, 15, 200, 160
         history_label = f"{months_val} thang"
     else:
         years_val = max(1, int(history_years or 3))
@@ -1025,7 +1025,7 @@ def wizard_crawl_scope(
         earliest_ts = min((str(r["sort_ts"] or "")[:10] for r in window_rows if r["sort_ts"]), default="9999-99-99")
         needs_historical_years = (not window_rows) or (earliest_ts > target_margin_date)
 
-    if count_in_window < min_window_count or scope_matched_in_window < min_scope_count or needs_historical_years:
+    if live_crawl or count_in_window < min_window_count or scope_matched_in_window < min_scope_count or needs_historical_years:
         try:
             crawl_year_to_date_archive(since_date=min_date, max_thn=cap_thn, max_cisa=cap_cisa)
         except Exception as e:

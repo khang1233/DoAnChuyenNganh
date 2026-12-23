@@ -107,8 +107,9 @@ def is_real_ipv4_token(raw_ip: str, full_text: str = "", match_span: tuple = Non
 
 
 def _count_real_iocs(text: str) -> Dict[str, Any]:
+    text = re.sub(r"\[IMAGE:\s*https?://[^\]]+\]", " ", text or "", flags=re.IGNORECASE)
     ips = []
-    for match in REGEX_VALID_IP.finditer(text or ""):
+    for match in REGEX_VALID_IP.finditer(text):
         m = match.group()
         if is_real_ipv4_token(m, full_text=text, match_span=match.span()):
             if m not in ips:
@@ -369,8 +370,8 @@ def _event_signature(title: str) -> Tuple[Set[str], Set[str]]:
 def _is_same_event(sig_a: Tuple[Set[str], Set[str]], sig_b: Tuple[Set[str], Set[str]]) -> bool:
     cves_a, tok_a = sig_a
     cves_b, tok_b = sig_b
-    if cves_a and cves_b and (cves_a & cves_b):
-        return True
+    if cves_a and cves_b:
+        return bool(cves_a & cves_b)
     if not tok_a or not tok_b:
         return False
     common = tok_a & tok_b
