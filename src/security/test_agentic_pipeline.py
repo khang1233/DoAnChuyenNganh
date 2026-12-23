@@ -1005,6 +1005,7 @@ def test_scope_a_tier_blocks_perimeter_and_noise():
         ("AI-Generated Attack on Bitcoin and Ethereum Cryptography", "Crypto research post."),
         ("Malware Found in Official Mailbird Email Client Installers", "Desktop mail client."),
         ("Apple Patches iPhone Zero-Day Vulnerability", "iOS security update."),
+        ("Candiru-Linked WeChat Exploit Enabled Zero-Click Code Execution on Android via Friend Requests", "Mobile spyware."),
     ):
         assert w.classify_scope_a_tier("TheHackerNews", title, body) == "OUT_OF_SCOPE_APP", title
         assert w.compute_scope_relevance("SCOPE_WEB", title, body, source="TheHackerNews") == 0, title

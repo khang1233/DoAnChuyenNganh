@@ -2135,6 +2135,20 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <option value="ALL">Tất cả bài</option>
           </select>
         </div>
+
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="CleanBtn" onclick="triggerManualRefreshHistory(this)">
+            Quét lại 11 nguồn
+          </button>
+          <button type="button" class="CleanBtn btn-primary" onclick="switchView('sec-add')">
+            + Thêm nguồn / bài báo
+          </button>
+        </div>
+      </div>
+
+      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:0 0 10px 0; padding:8px 10px; background:var(--bg-subtle); border:1px solid var(--border-main); border-radius:6px;">
+        <span style="font-size:11.5px; font-weight:600; color:var(--text-muted); margin-right:2px;">Nguồn đang dùng (11):</span>
+        <div id="sourceWebsitesList" style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;"></div>
       </div>
 
       <div class="SplitWorkspace">
@@ -3824,7 +3838,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         return `<span style="display:inline-block; background:var(--amber-bg); color:var(--amber); border:1px solid var(--amber-border); font-weight:600; font-size:10.5px; padding:1px 6px; border-radius:4px; margin-right:4px;">Tầng biên · SOC</span>`;
       }
       if (tier === 'OUT_OF_SCOPE_APP') {
-        return `<span style="display:inline-block; background:var(--surface-2); color:var(--text-muted); border:1px solid var(--border); font-weight:500; font-size:10.5px; padding:1px 6px; border-radius:4px; margin-right:4px;">Ngoài Scope A</span>`;
+        return `<span style="display:inline-block; background:var(--bg-raised); color:var(--text-muted); border:1px solid var(--border-main); font-weight:500; font-size:10.5px; padding:1px 6px; border-radius:4px; margin-right:4px;">Ngoài Scope A</span>`;
       }
       return '';
     }
@@ -4436,7 +4450,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       } finally {
         if (btnEl) {
           btnEl.disabled = false;
-          btnEl.textContent = "Quét Thêm Báo";
+          btnEl.textContent = "Quét lại 11 nguồn";
         }
       }
     }

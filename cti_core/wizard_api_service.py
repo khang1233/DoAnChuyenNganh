@@ -879,7 +879,7 @@ def _has_term(text: str, term: str) -> bool:
 _SCOPE_A_APP_TERMS: List[str] = [
     "express", "socket.io", "socketio", "react", "vite", "next.js", "nextjs", "nuxt", "vue", "vue.js",
     "node.js", "nodejs", "npm", "pypi", "python", "fastapi", "django", "flask", "starlette", "uvicorn",
-    "requests", "aiohttp", "urllib3", "cryptography", "openssl", "tls", "jwt", "oauth", "oidc", "saml",
+    "python requests", "requests library", "requests package", "pypi requests", "aiohttp", "urllib3", "cryptography", "openssl", "tls", "jwt", "oauth", "oidc", "saml",
     "graphql", "cors", "csrf", "ssrf", "xss", "sqli", "sql injection", "ssti", "xxe", "deserialization",
     "rest api", "web api", "webhook", "websocket", "http server", "reverse proxy", "litellm", "grafana",
     "openclaw", "apache", "nginx", "tomcat", "jetty", "php", "laravel", "spring", "rails", "handlebars",
@@ -899,7 +899,7 @@ _SCOPE_A_PERIMETER_TERMS: List[str] = [
 ]
 
 _SCOPE_A_NOISE_TERMS: List[str] = [
-    "mailbird", "iphone", "ipad", "ios", "macos", "safari", "android", "whatsapp", "chromium",
+    "mailbird", "iphone", "ipad", "ios", "macos", "safari", "android", "whatsapp", "wechat", "chromium",
     "chrome", "firefox", "outlook", "windows kernel", "linux kernel", "anthropic", "openai launch",
     "siem operations", "threat intelligence report", "weekly report", "rebuild the planet",
     "silver fox", "rekoobe", "vishing", "phishing kit", "demon cookies", "spyware", "stalkerware",
@@ -923,7 +923,7 @@ def classify_scope_a_tier(source: str, title: str, content: str) -> str:
 
     if any(_has_term(t, kw) for kw in _SCOPE_A_NOISE_TERMS):
         # Ngoại lệ duy nhất: nếu tiêu đề rõ ràng về lỗ hổng thư viện npm/PyPI/JS/API
-        if not any(_has_term(t, ak) for ak in ("npm", "pypi", "express", "socket.io", "react", "vite", "aiohttp", "requests", "next.js", "fastapi", "django", "flask", "litellm")):
+        if not any(_has_term(t, ak) for ak in ("npm", "pypi", "express", "socket.io", "react", "vite", "aiohttp", "python requests", "next.js", "fastapi", "django", "flask", "litellm")):
             return "OUT_OF_SCOPE_APP"
 
     if src == "GitHub Advisory":
