@@ -2077,7 +2077,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <button type="button" class="CleanBtn" onclick="wizardGotoStep(4)">
               &larr; Quay lại Bước 4
             </button>
-            <button type="button" class="CleanBtn btn-primary" id="btnLiveStartScan" onclick="startLiveServerCrawlStep5()">
+            <button type="button" class="CleanBtn btn-primary" id="btnLiveStartScan" onclick="startLiveServerCrawlStep5(true)">
               Quét lại &amp; chạy hàng đợi
             </button>
             <button type="button" class="CleanBtn" style="border-color:var(--safe-border); color:var(--safe); background:var(--safe-bg);" onclick="finishWizardAndOpenLiveMonitoring()">
@@ -7149,8 +7149,13 @@ let wzIsProjectConfigured = false;
         const defSec = document.getElementById('sec-defense');
         if (defSec) defSec.style.display = 'block';
 
-        // Tu dong kich hoat cao bao va hien thi truc tiep tren giao dien Live Server
-        startLiveServerCrawlStep5();
+        // Không tự động xóa & cào lại khi chỉ bấm qua lại tab; chỉ tự cào lần đầu khi chưa có bài nào
+        if (!wzScopedArticlesLoaded && articles.length === 0 && !window._step5CrawlInFlight) {
+          startLiveServerCrawlStep5(false);
+        } else {
+          renderNewsGrid();
+          renderHistoryManager();
+        }
       }
 
       const stepDescriptions = [
@@ -8723,7 +8728,14 @@ let wzIsProjectConfigured = false;
       `;
     }
 
-    async function startLiveServerCrawlStep5() {
+    async function startLiveServerCrawlStep5(force = false) {
+      if (window._step5CrawlInFlight) return;
+      if (!force && wzScopedArticlesLoaded && articles.length > 0) {
+        renderNewsGrid();
+        renderHistoryManager();
+        return;
+      }
+      window._step5CrawlInFlight = true;
       const btn = document.getElementById("btnLiveStartScan");
       if (btn) {
         btn.disabled = true;
@@ -8734,7 +8746,7 @@ let wzIsProjectConfigured = false;
         ? `${histPayload.history_months} tháng gần nhất`
         : `${histPayload.history_years} năm gần nhất`;
 
-      if (typeof clearStaleArticleWorkspace === 'function') {
+      if ((articles.length === 0 || force) && typeof clearStaleArticleWorkspace === 'function' && articles.length === 0) {
         clearStaleArticleWorkspace(`Đang thu thập & lọc bài báo theo phân hệ [${wzScopeId}] (${winDesc})...`);
       }
       updateLiveTicker(`[Bước 5] Đang kết nối kho tình báo theo phân hệ [${wzScopeId}] (${winDesc})...`);
@@ -8785,7 +8797,8 @@ let wzIsProjectConfigured = false;
                 sample_domains: art.sample_domains || []
               },
               skills_summary: art.skills_summary,
-              rules_summary: art.rules_summary
+              rules_summary: art.rules_summary,
+              scope_a_tier: art.scope_a_tier || ""
             }));
           }
           allHistoryArticles = articles.slice();
@@ -8853,11 +8866,17 @@ let wzIsProjectConfigured = false;
           if (articles.length > 0) {
             triggerNextInQueue();
           }
+        } else {
+          renderNewsGrid();
+          renderHistoryManager();
         }
       } catch (e) {
         console.error("Lỗi cào báo Step 5:", e);
         updateLiveTicker(`Lỗi nạp bài báo Step 5: ${e}`);
+        renderNewsGrid();
+        renderHistoryManager();
       } finally {
+        window._step5CrawlInFlight = false;
         if (btn) {
           btn.disabled = false;
           btn.textContent = "Quét lại & tiếp tục hàng đợi";

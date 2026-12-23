@@ -1074,12 +1074,12 @@ def wizard_crawl_scope(
         conn.row_factory = sqlite3.Row
         count_all = conn.execute("SELECT count(*) FROM articles_archive").fetchone()[0]
         window_rows = conn.execute(
-            "SELECT title, content FROM articles_archive WHERE sort_ts >= ?",
+            "SELECT source_name, title, content FROM articles_archive WHERE sort_ts >= ?",
             (min_date,),
         ).fetchall()
         count_in_window = len(window_rows)
         scope_matched_in_window = sum(
-            1 for r in window_rows if compute_scope_relevance(scope_id, r["title"], r["content"]) >= 20
+            1 for r in window_rows if compute_scope_relevance(scope_id, r["title"], r["content"], source=r["source_name"]) >= 20
         )
 
     # Luôn cào bài mới thực tế khi trực tuyến; nếu DB trống hoặc quá ít bài khớp scope trong mốc lịch sử, cào bổ sung sâu theo mốc năm
@@ -1092,12 +1092,12 @@ def wizard_crawl_scope(
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
         window_rows = conn.execute(
-            "SELECT title, content, sort_ts FROM articles_archive WHERE sort_ts >= ?",
+            "SELECT source_name, title, content, sort_ts FROM articles_archive WHERE sort_ts >= ?",
             (min_date,),
         ).fetchall()
         count_in_window = len(window_rows)
         scope_matched_in_window = sum(
-            1 for r in window_rows if compute_scope_relevance(scope_id, r["title"], r["content"]) >= 20
+            1 for r in window_rows if compute_scope_relevance(scope_id, r["title"], r["content"], source=r["source_name"]) >= 20
         )
         earliest_ts = min((str(r["sort_ts"] or "")[:10] for r in window_rows if r["sort_ts"]), default="9999-99-99")
         needs_historical_years = (not window_rows) or (earliest_ts > target_margin_date)
@@ -1174,16 +1174,12 @@ def wizard_crawl_scope(
             (min_date,)
         ).fetchall()
 
-        # Đánh giá điểm tương quan kỹ thuật của từng bài báo với Scope đã chọn
+        # Đánh giá điểm tương quan kỹ thuật của từng bài báo với Scope đã chọn (hard gate >= 20)
         scored_candidates = []
         for r in all_candidate_rows:
-            relevance = compute_scope_relevance(scope_id, r["title"], r["content"])
-            if relevance >= 20 or r["article_id"] == best_art_id:
+            relevance = compute_scope_relevance(scope_id, r["title"], r["content"], source=r["source_name"])
+            if relevance >= 20:
                 scored_candidates.append((relevance, dict(r)))
-
-        # Nếu quá ít bài khớp ngưỡng 20 (ví dụ DB vừa khởi tạo rỗng chỉ có vài bài mới cào), lấy toàn bộ bài hiện có
-        if not scored_candidates and all_candidate_rows:
-            scored_candidates = [(compute_scope_relevance(scope_id, r["title"], r["content"]), dict(r)) for r in all_candidate_rows]
 
         # Sắp xếp theo điểm tương quan cao nhất và ngày đăng mới nhất
         scored_candidates.sort(key=lambda x: (x[0], x[1].get("sort_ts") or ""), reverse=True)
@@ -1231,6 +1227,7 @@ def wizard_crawl_scope(
                 "published_date": r["published_date"] or r["sort_ts"] or "2026",
                 "sort_ts": r["sort_ts"] or "",
                 "status": r.get("status") or "pending",
+                "scope_a_tier": classify_scope_a_tier(r["source_name"], r["title"], c_text),
                 "cves": r_cves[:3],
                 "ioc_count": total_iocs_item,
                 "sample_ips": list(dict.fromkeys(r_ips))[:2],
