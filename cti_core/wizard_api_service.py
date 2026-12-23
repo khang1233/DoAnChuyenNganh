@@ -771,7 +771,7 @@ def wizard_scan_project(target: str = "", clone_url: str = "", model_name: Optio
         dest = ROOT_DIR / "target_projects" / repo_name
         dest.parent.mkdir(parents=True, exist_ok=True)
         if not dest.exists():
-            subprocess.run(["git", "clone", repo_url, str(dest)], check=True)
+            subprocess.run(["git", "clone", repo_url, str(dest)], check=True, creationflags=0x08000000 if sys.platform == "win32" else 0)
         target_path = dest
     else:
         raw_p = target.strip() or str(ROOT_DIR / "target_projects" / "My_Website")
@@ -1340,7 +1340,8 @@ def wizard_verify_exploit(target: str, skill_name: str) -> Dict[str, Any]:
                 [sys.executable, str(script_path), "http://127.0.0.1:8766"],
                 capture_output=True,
                 text=True,
-                timeout=15
+                timeout=15,
+                creationflags=0x08000000 if sys.platform == "win32" else 0,
             )
             if proc.stdout:
                 output_lines.extend(proc.stdout.strip().splitlines())

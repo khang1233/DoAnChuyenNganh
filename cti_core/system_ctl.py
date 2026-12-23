@@ -91,13 +91,19 @@ def start_ollama_if_needed():
     env["OLLAMA_KEEP_ALIVE"] = "24h"
 
     creationflags = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW
+    si = None
+    if sys.platform == "win32":
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        si.wShowWindow = 0
     try:
         subprocess.Popen(
             ["ollama", "serve"],
             env=env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            creationflags=creationflags
+            creationflags=creationflags,
+            startupinfo=si,
         )
     except Exception:
         # Thử đường dẫn mặc định của Ollama trên Windows
@@ -110,7 +116,8 @@ def start_ollama_if_needed():
                     env=env,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
-                    creationflags=creationflags
+                    creationflags=creationflags,
+                    startupinfo=si,
                 )
             except Exception:
                 pass

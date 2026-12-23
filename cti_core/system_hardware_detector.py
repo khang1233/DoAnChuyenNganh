@@ -248,12 +248,18 @@ def ensure_ollama_daemon() -> bool:
 
     try:
         creationflags = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW
+        si = None
+        if sys.platform == "win32":
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 0
         subprocess.Popen(
             [ollama_bin, "serve"],
             env=env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            creationflags=creationflags
+            creationflags=creationflags,
+            startupinfo=si,
         )
         for _ in range(10):
             time.sleep(0.2)

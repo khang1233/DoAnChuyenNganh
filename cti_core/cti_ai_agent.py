@@ -182,26 +182,40 @@ class MultiProviderLLMBrain:
             except Exception:
                 if attempt == 0:
                     try:
-                        import subprocess
-                        import time
-                        ollama_bin = shutil.which("ollama")
-                        if not ollama_bin:
-                            cand_win = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe"
-                            if cand_win.exists():
-                                ollama_bin = str(cand_win)
-                        if ollama_bin:
-                            env_copy = os.environ.copy()
-                            if custom_models_dir.exists():
-                                env_copy["OLLAMA_MODELS"] = str(custom_models_dir)
-                            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if sys.platform == "win32" else 0
-                            subprocess.Popen(
-                                [ollama_bin, "serve"],
-                                stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL,
-                                env=env_copy,
-                                creationflags=flags,
-                            )
-                            time.sleep(2.0)
+                            import socket
+                            import subprocess
+                            import time
+                            port_busy = False
+                            try:
+                                with socket.create_connection(("127.0.0.1", 11434), timeout=0.4):
+                                    port_busy = True
+                            except Exception:
+                                port_busy = False
+                            if not port_busy:
+                                ollama_bin = shutil.which("ollama")
+                                if not ollama_bin:
+                                    cand_win = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe"
+                                    if cand_win.exists():
+                                        ollama_bin = str(cand_win)
+                                if ollama_bin:
+                                    env_copy = os.environ.copy()
+                                    if custom_models_dir.exists():
+                                        env_copy["OLLAMA_MODELS"] = str(custom_models_dir)
+                                    si = subprocess.STARTUPINFO()
+                                    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+                                    si.wShowWindow = 0  # SW_HIDE
+                                    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if sys.platform == "win32" else 0
+                                    subprocess.Popen(
+                                        [ollama_bin, "serve"],
+                                        stdout=subprocess.DEVNULL,
+                                        stderr=subprocess.DEVNULL,
+                                        env=env_copy,
+                                        creationflags=flags,
+                                        startupinfo=si if sys.platform == "win32" else None,
+                                    )
+                                    time.sleep(2.0)
+                            else:
+                                time.sleep(0.5)
                     except Exception:
                         pass
         try:
