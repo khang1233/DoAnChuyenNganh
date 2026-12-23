@@ -26,7 +26,17 @@ import yaml
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 OLLAMA_MODELS_DIR = ROOT_DIR / "ollama_models"
-OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
+def _normalize_ollama_url(raw: str) -> str:
+    val = (raw or "").strip().rstrip("/")
+    if not val:
+        return "http://127.0.0.1:11434"
+    if "://" not in val:
+        val = "http://" + val
+    val = val.replace("://0.0.0.0", "://127.0.0.1").replace("://[::]", "://127.0.0.1")
+    return val
+
+
+OLLAMA_HOST = _normalize_ollama_url(os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434"))
 
 BENIGN_DOMAINS = {
     "google.com", "microsoft.com", "microsoftonline.com", "live.com", "office.com", "outlook.com",
