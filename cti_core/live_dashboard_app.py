@@ -2100,7 +2100,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <span class="LivePulseDot"></span>
         <b style="color:var(--primary); font-size:12px;">Nhật ký tác tử:</b>
         <span id="liveTickerText" style="color:var(--text-main); font-size:12.5px; font-family:var(--font-mono); flex:1;">
-          Hệ thống AI Agent đang sẵn sàng. Đang giám sát 6 nguồn OSINT thời gian thực...
+          Hệ thống AI Agent đang sẵn sàng. Đang giám sát 11 nguồn CTI &amp; CVE thời gian thực...
         </span>
         <span id="liveTickerTime" style="color:var(--text-muted); font-size:11.5px; font-family:var(--font-mono);">
           Live
@@ -2118,6 +2118,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
             <option value="SentinelOne">SentinelOne Labs</option>
             <option value="DFIR">The DFIR Report</option>
             <option value="CISA">CISA KEV (Mỹ)</option>
+            <option value="OSV.dev">OSV.dev (Thư viện dự án)</option>
+            <option value="GitHub Advisory">GitHub Advisory (GHSA)</option>
+            <option value="NVD NIST">NVD (NIST)</option>
+            <option value="BleepingComputer">BleepingComputer</option>
+            <option value="Exploit-DB">Exploit-DB (PoC)</option>
             <option value="YEAR_2026">Năm 2026</option>
             <option value="YEAR_2025">Năm 2025</option>
             <option value="YEAR_2024">Năm 2024</option>
@@ -2225,13 +2230,18 @@ HTML_PAGE = r"""<!DOCTYPE html>
           </select>
 
           <select class="CleanSelect" id="historySourceFilter" onchange="renderHistoryManager()">
-            <option value="ALL">Nguồn: Tất cả (6)</option>
+            <option value="ALL">Nguồn: Tất cả (11)</option>
             <option value="TheHackerNews">TheHackerNews</option>
+            <option value="BleepingComputer">BleepingComputer</option>
             <option value="Securelist">Kaspersky Securelist</option>
             <option value="Check Point">Check Point Research</option>
             <option value="SentinelOne">SentinelOne Labs</option>
             <option value="DFIR">The DFIR Report</option>
             <option value="CISA">CISA KEV (Mỹ)</option>
+            <option value="OSV.dev">OSV.dev (Thư viện dự án)</option>
+            <option value="GitHub Advisory">GitHub Advisory (GHSA)</option>
+            <option value="NVD NIST">NVD (NIST)</option>
+            <option value="Exploit-DB">Exploit-DB (PoC)</option>
           </select>
         </div>
       </div>
@@ -2250,6 +2260,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <details class="MaintenanceMenu" id="historyMaintMenu">
           <summary class="CleanBtn" style="color:var(--text-muted);">Bảo trì CSDL &#9662;</summary>
           <div class="NavMenuPopover">
+            <button type="button" class="NavMenuItem" onclick="document.getElementById('historyMaintMenu').open = false; pruneOutOfScopeArticles(this)">
+              Dọn bài pending ngoài phạm vi
+            </button>
             <button type="button" class="NavMenuItem" onclick="document.getElementById('historyMaintMenu').open = false; resetAllArticlesToPending(this)">
               Đặt lại toàn bộ về chờ xử lý
             </button>
@@ -3139,11 +3152,14 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
     function renderSourceWebsites() {
       const baseSites = [
+        { host: "osv.dev", url: "https://osv.dev" },
+        { host: "github.com/advisories", url: "https://github.com/advisories" },
+        { host: "nvd.nist.gov", url: "https://nvd.nist.gov" },
+        { host: "cve.org", url: "https://www.cve.org" },
+        { host: "cisa.gov", url: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog" },
+        { host: "exploit-db.com", url: "https://www.exploit-db.com" },
         { host: "thehackernews.com", url: "https://thehackernews.com" },
         { host: "bleepingcomputer.com", url: "https://www.bleepingcomputer.com" },
-        { host: "cisa.gov", url: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog" },
-        { host: "threatfox.abuse.ch", url: "https://threatfox.abuse.ch" },
-        { host: "securityweek.com", url: "https://www.securityweek.com" },
         { host: "research.checkpoint.com", url: "https://research.checkpoint.com" },
         { host: "securelist.com", url: "https://securelist.com" },
         { host: "thedfirreport.com", url: "https://thedfirreport.com" }
@@ -3486,7 +3502,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     async function triggerAutoScanCrawl() {
       if (isServerScanning) return;
       try {
-        updateLiveTicker("Crawler tự động: Yêu cầu server quét 6 nguồn OSINT...");
+        updateLiveTicker("Crawler tự động: Yêu cầu server quét 11 nguồn CTI & CVE (lọc đúng phạm vi dự án)...");
         await fetch('/api/system/trigger-scan', { method: 'POST' });
         await syncWithServerDaemon();
       } catch (e) {
@@ -4298,6 +4314,27 @@ HTML_PAGE = r"""<!DOCTYPE html>
     }
 
     
+    async function pruneOutOfScopeArticles(btnEl) {
+      if (!confirm("Xóa các bài đang chờ (pending) nằm ngoài phạm vi Scope của dự án hiện tại? (Giữ nguyên toàn bộ bài đã học & cảnh báo OSV.dev khớp thư viện dự án)")) return;
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = "Đang lọc..."; }
+      try {
+        const res = await fetch('/api/articles/prune-out-of-scope', { method: 'POST' });
+        const data = await res.json();
+        if (data.status === 'success') {
+          await loadGlobalArchiveArticles(true);
+          await loadArticles(currentFilter, false);
+          renderHistoryManager();
+          updateLiveTicker(`Đã dọn ${data.deleted || 0} bài pending ngoài phạm vi ${data.scope_id || ''}. Còn lại ${data.remaining || 0} bài liên quan.`);
+        } else {
+          alert("Thông báo: " + (data.message || "Không thể lọc bài ngoài phạm vi"));
+        }
+      } catch (e) {
+        alert("Lỗi kết nối: " + e);
+      } finally {
+        if (btnEl) { btnEl.disabled = false; btnEl.textContent = "Dọn bài pending ngoài phạm vi"; }
+      }
+    }
+
     async function resetAllArticlesToPending(btnEl) {
       if (!confirm("Bạn có chắc chắn muốn đặt lại TOÀN BỘ bài báo về trạng thái Chờ Xử Lý (pending) để Tác tử AI phân tích lại từ đầu không?")) return;
       if (btnEl) { btnEl.disabled = true; btnEl.textContent = "Đang đặt lại..."; }
@@ -4348,9 +4385,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
     async function triggerManualRefreshHistory(btnEl) {
       if (btnEl) {
         btnEl.disabled = true;
-        btnEl.textContent = "Đang quét 6 nguồn...";
+        btnEl.textContent = "Đang quét 11 nguồn...";
       }
-      updateLiveTicker("Crawler: Đang tự động quét 6 nguồn OSINT quốc tế (TheHackerNews, CISA KEV, Securelist...)...");
+      updateLiveTicker("Crawler: Đang quét 11 nguồn CTI & CVE (OSV.dev, GHSA, NVD, CISA KEV, TheHackerNews, BleepingComputer, Exploit-DB...) và lọc đúng phạm vi dự án...");
       try {
         await fetch('/api/articles/refresh', { method: 'POST' });
         await loadArticles(currentFilter, false);
@@ -9303,14 +9340,36 @@ def api_get_articles(source: str = Query("ALL"), min_date: str = Query(""), scop
     return arts
 
 
+def _get_active_project_scope() -> tuple:
+    lap = SANDBOX_DIR / "last_active_project.json"
+    if not lap.exists():
+        return ("", "")
+    try:
+        cfg = json.loads(lap.read_text(encoding="utf-8", errors="ignore"))
+        return (str(cfg.get("scope_id") or "").strip(), str(cfg.get("target_path") or "").strip())
+    except Exception:
+        return ("", "")
+
+
 @app.post("/api/articles/refresh")
 def api_refresh_articles():
-    return crawl_all_sources_and_archive(limit_per_source=8)
+    sc, tp = _get_active_project_scope()
+    return crawl_all_sources_and_archive(limit_per_source=8, scope_id=sc, project_path=tp)
 
 
 @app.post("/api/articles/crawl-ytd")
 def api_crawl_ytd(since: str = Query("2026-01-01")):
-    return crawl_year_to_date_archive(since_date=since)
+    sc, tp = _get_active_project_scope()
+    return crawl_year_to_date_archive(since_date=since, scope_id=sc, project_path=tp)
+
+
+@app.post("/api/articles/prune-out-of-scope")
+def api_prune_out_of_scope():
+    from cti_crawler_service import prune_out_of_scope_articles
+    sc, _tp = _get_active_project_scope()
+    if not sc or sc == "SCOPE_ALL":
+        return {"status": "error", "message": "Chưa có phân hệ Scope cụ thể để lọc (hoặc đang chọn SCOPE_ALL)."}
+    return prune_out_of_scope_articles(sc)
 
 
 class EnrichNvdRequest(BaseModel):
@@ -11543,9 +11602,10 @@ class ServerAutonomousDaemon:
                 if has_active_project and self.auto_scan_enabled and not self.is_scanning:
                     if now >= self.next_scan_time:
                         self.is_scanning = True
-                        self.last_scan_result = "Crawler Server: Đang tự động quét 6 nguồn OSINT quốc tế..."
+                        self.last_scan_result = "Crawler Server: Đang tự động quét 11 nguồn CTI & CVE (lọc đúng phạm vi)..."
                         try:
-                            crawled_arts = crawl_all_sources_and_archive(limit_per_source=8)
+                            sc, tp = _get_active_project_scope()
+                            crawled_arts = crawl_all_sources_and_archive(limit_per_source=8, scope_id=sc, project_path=tp)
                             crawled_cnt = len(crawled_arts) if isinstance(crawled_arts, list) else int((crawled_arts or {}).get("newly_added_count", 0) if isinstance(crawled_arts, dict) else 0)
                             self.last_scan_result = f"Crawler Server: Hoàn tất quét lúc {datetime.now().strftime('%H:%M:%S')}"
                             if crawled_cnt > 0:
@@ -12105,7 +12165,8 @@ def api_get_gap_status():
 @app.post("/api/system/catch-up-crawl")
 def api_catch_up_crawl(since_date: Optional[str] = Query(None)):
     """Kích hoạt cào bù toàn bộ các bài báo an ninh mạng phát sinh trong lúc tắt máy."""
-    res = crawl_gap_catchup_archive(since_date=since_date)
+    sc, tp = _get_active_project_scope()
+    res = crawl_gap_catchup_archive(since_date=since_date, scope_id=sc, project_path=tp)
     # Kích hoạt tác tử AI phân tích ngay các bài mới trong hàng đợi
     server_daemon.trigger_scan_now()
     return res
@@ -12232,7 +12293,8 @@ def _start_247_daemon_on_boot() -> None:
             gap_info = get_cti_gap_status()
             if gap_info.get("gap_hours", 0) >= 3.0:
                 print(f"[AUTO-CATCHUP] Phát hiện khoảng trống tắt máy: {gap_info.get('gap_description')} (từ {gap_info.get('suggested_since_date')}). Đang tự động cào bù...")
-                res = crawl_gap_catchup_archive()
+                sc, tp = _get_active_project_scope()
+                res = crawl_gap_catchup_archive(scope_id=sc, project_path=tp)
                 print(f"[AUTO-CATCHUP] Hoàn tất cào bù ngầm: Đã nạp {res.get('newly_added_count', 0)} bài báo mới vào hàng đợi.")
                 server_daemon.trigger_scan_now()
         except Exception as e:

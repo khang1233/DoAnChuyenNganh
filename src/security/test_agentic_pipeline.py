@@ -287,11 +287,11 @@ def test_wizard_crawl_scope_triggers_ytd_backfill_for_one_year(monkeypatch):
         monkeypatch.setattr(wizard_api_service, "DB_PATH", test_db)
         monkeypatch.setattr(apply_to_project, "DB_PATH", test_db)
         monkeypatch.setattr(cti_crawler_service, "_init_archive_db", lambda: None)
-        monkeypatch.setattr(cti_crawler_service, "crawl_all_sources_and_archive", lambda limit_per_source=8: [])
+        monkeypatch.setattr(cti_crawler_service, "crawl_all_sources_and_archive", lambda limit_per_source=8, **kwargs: [])
         monkeypatch.setattr(
             cti_crawler_service,
             "crawl_year_to_date_archive",
-            lambda since_date="2026-01-01", max_thn=600, max_cisa=350: ytd_calls.append((since_date, max_thn, max_cisa)) or {},
+            lambda since_date="2026-01-01", max_thn=600, max_cisa=350, **kwargs: ytd_calls.append((since_date, max_thn, max_cisa)) or {},
         )
 
         proj_dir = tmp / "proj"
@@ -460,11 +460,11 @@ def test_wizard_crawl_scope_supports_custom_months_window(monkeypatch):
         monkeypatch.setattr(wizard_api_service, "DB_PATH", test_db)
         monkeypatch.setattr(apply_to_project, "DB_PATH", test_db)
         monkeypatch.setattr(cti_crawler_service, "_init_archive_db", lambda: None)
-        monkeypatch.setattr(cti_crawler_service, "crawl_all_sources_and_archive", lambda limit_per_source=8: [])
+        monkeypatch.setattr(cti_crawler_service, "crawl_all_sources_and_archive", lambda limit_per_source=8, **kwargs: [])
         monkeypatch.setattr(
             cti_crawler_service,
             "crawl_year_to_date_archive",
-            lambda since_date="2026-01-01", max_thn=600, max_cisa=350: ytd_calls.append((since_date, max_thn, max_cisa)) or {},
+            lambda since_date="2026-01-01", max_thn=600, max_cisa=350, **kwargs: ytd_calls.append((since_date, max_thn, max_cisa)) or {},
         )
 
         proj_dir = tmp / "proj"
@@ -941,4 +941,41 @@ def test_extract_iocs_ignores_image_markers():
     assert counts["ips"] == 0
     assert counts["cves"] == 1
     assert not any("contentstack.io" in d.lower() for d in counts["sample_domains"])
+
+
+def test_filter_items_by_scope_and_cross_source_dedup():
+    import cti_crawler_service
+
+    items = [
+        {"article_id": "a1", "source": "TheHackerNews", "title": "Anthropic launches new AI model", "content": "General AI product news."},
+        {"article_id": "a2", "source": "CISA US Gov", "title": "[CVE-2026-99991] Express API Auth Bypass Vulnerability", "content": "Remote auth bypass flaw in Express API server."},
+        {"article_id": "a3", "source": "GitHub Advisory", "title": "[CVE-2026-99991] (npm) Express authentication bypass", "content": "Gói bị ảnh hưởng: npm express < 4.22.0 -> đã vá: 4.22.0. " + ("detail " * 80)},
+        {"article_id": "a4", "source": "OSV.dev", "title": "[CVE-2026-88882] requests@2.31.0 (PyPI) — SSRF/Redirect leak", "content": "Direct dependency advisory.", "force_relevant": True},
+        {"article_id": "a5", "source": "Kaspersky Securelist", "title": "Tracking Silver Fox in Belarus messenger phishing", "content": "Desktop phishing campaign."},
+    ]
+    filtered, dropped = cti_crawler_service._filter_items_by_scope(items, "SCOPE_WEB")
+    assert dropped == 2
+    assert {x["article_id"] for x in filtered} == {"a2", "a3", "a4"}
+
+    deduped = cti_crawler_service.deduplicate_articles_by_event(filtered)
+    assert len(deduped) == 2
+    by_src = {x["source"]: x for x in deduped}
+    assert "GitHub Advisory" in by_src and "CISA US Gov" not in by_src
+    assert "OSV.dev" in by_src
+
+
+def test_detect_project_deps_for_osv_reads_npm_and_pypi():
+    import cti_crawler_service
+
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        (tmp / "package.json").write_text('{"dependencies":{"express":"^4.21.0","react":"^19.2.8"}}', encoding="utf-8")
+        (tmp / "requirements.txt").write_text("requests==2.31.0\n# comment\nfastapi>=0.110.0\n", encoding="utf-8")
+        deps = cti_crawler_service._detect_project_deps_for_osv(str(tmp))
+        assert ("npm", "express", "4.21.0") in deps
+        assert ("npm", "react", "19.2.8") in deps
+        assert ("PyPI", "requests", "2.31.0") in deps
+        assert ("PyPI", "fastapi", "0.110.0") in deps
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 

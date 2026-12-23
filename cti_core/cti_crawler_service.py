@@ -18,6 +18,7 @@ import email.utils
 import hashlib
 import html
 import json
+import os
 import re
 import sqlite3
 import xml.etree.ElementTree as ET
@@ -351,9 +352,417 @@ _PRIMARY_SOURCE_BONUS = {
     "Kaspersky Securelist": 1800,
     "SentinelOne Labs": 1600,
     "The DFIR Report": 2000,
+    "OSV.dev": 1500,
+    "GitHub Advisory": 1400,
+    "NVD NIST": 900,
+    "BleepingComputer": 600,
+    "Exploit-DB": 500,
     "TheHackerNews": 400,
     "CISA US Gov": 300,
 }
+
+
+def _filter_items_by_scope(items: List[Dict[str, Any]], scope_id: str = "") -> Tuple[List[Dict[str, Any]], int]:
+    """Lọc bài báo/CVE theo phân hệ Scope trước khi ghi vào SQLite (luôn giữ cảnh báo OSV.dev khớp trực tiếp dự án)."""
+    sc = (scope_id or "").strip()
+    if not sc or sc == "SCOPE_ALL":
+        return items, 0
+    try:
+        from wizard_api_service import compute_scope_relevance
+    except Exception:
+        return items, 0
+    kept: List[Dict[str, Any]] = []
+    dropped = 0
+    for it in items:
+        if it.get("force_relevant") or it.get("source") == "OSV.dev":
+            kept.append(it)
+            continue
+        if compute_scope_relevance(sc, it.get("title", ""), it.get("content", "")) >= 20:
+            kept.append(it)
+        else:
+            dropped += 1
+    return kept, dropped
+
+
+def _detect_project_deps_for_osv(project_path: str, max_deps: int = 60) -> List[Tuple[str, str, str]]:
+    """Trích xuất (ecosystem, package_name, version) từ package.json / requirements.txt / pyproject.toml của dự án."""
+    if not project_path:
+        return []
+    p = Path(project_path)
+    if not p.exists() or not p.is_dir():
+        return []
+    ignored_dirs = {
+        ".git", ".claude", ".gemini", ".cursor", ".agent", ".kilo", ".vscode", ".idea",
+        "defense_skills", "node_modules", "vendor", "venv", ".venv", "__pycache__",
+        "dist", "build", "ollama_models",
+    }
+    deps: List[Tuple[str, str, str]] = []
+    seen: Set[Tuple[str, str]] = set()
+
+    def _add(eco: str, name: str, raw_ver: str) -> None:
+        if len(deps) >= max_deps:
+            return
+        n = (name or "").strip()
+        m_v = re.search(r"(\d+\.\d+(?:\.\d+)?)", str(raw_ver or "").lstrip("^~>=<!v "))
+        if not n or not m_v:
+            return
+        v = m_v.group(1)
+        key = (eco, n.lower())
+        if key not in seen:
+            seen.add(key)
+            deps.append((eco, n, v))
+
+    for root, dirs, files in os.walk(p):
+        dirs[:] = [d for d in dirs if d.lower() not in ignored_dirs and not d.startswith(".")]
+        for fname in files:
+            fl = fname.lower()
+            fpath = Path(root) / fname
+            try:
+                if fl == "package.json":
+                    pkg = json.loads(fpath.read_text(encoding="utf-8", errors="ignore"))
+                    for sec in ("dependencies", "devDependencies"):
+                        sec_map = pkg.get(sec) or {}
+                        if isinstance(sec_map, dict):
+                            for dname, dver in sec_map.items():
+                                _add("npm", dname, str(dver))
+                elif fl == "requirements.txt":
+                    for line in fpath.read_text(encoding="utf-8", errors="ignore").splitlines():
+                        line = line.split("#", 1)[0].strip()
+                        if not line or line.startswith("-"):
+                            continue
+                        m_req = re.match(r"^([a-zA-Z0-9_\-.]+)(?:\[[^\]]+\])?\s*(?:==|>=|<=|~=|!=)\s*([0-9][0-9a-zA-Z.\-]*)", line)
+                        if m_req:
+                            _add("PyPI", m_req.group(1), m_req.group(2))
+                elif fl == "pyproject.toml":
+                    ptxt = fpath.read_text(encoding="utf-8", errors="ignore")
+                    for m_dep in re.finditer(r'["\']([a-zA-Z0-9_\-.]+)(?:\[[^\]]+\])?\s*(?:==|>=|<=|~=|!=)\s*([0-9][0-9a-zA-Z.\-]*)', ptxt):
+                        _add("PyPI", m_dep.group(1), m_dep.group(2))
+            except Exception:
+                continue
+        if len(deps) >= max_deps:
+            break
+    return deps
+
+
+def _fetch_osv_for_project(project_path: str, since_date: str = "", max_vulns: int = 25) -> List[Dict[str, Any]]:
+    """Tra cứu OSV.dev API trực tiếp theo đúng danh sách thư viện & phiên bản thực tế của dự án."""
+    deps = _detect_project_deps_for_osv(project_path)
+    if not deps:
+        return []
+    out: List[Dict[str, Any]] = []
+    try:
+        queries = [{"package": {"name": name, "ecosystem": eco}, "version": ver} for eco, name, ver in deps]
+        r = requests.post(
+            "https://api.osv.dev/v1/querybatch",
+            json={"queries": queries},
+            headers=DEFAULT_HEADERS,
+            timeout=12,
+        )
+        if r.status_code != 200:
+            return out
+        results = r.json().get("results") or []
+        hit_map: Dict[str, Tuple[str, str, str]] = {}
+        for idx, res in enumerate(results):
+            if idx >= len(deps):
+                break
+            eco, pkg_name, pkg_ver = deps[idx]
+            for v in (res.get("vulns") or []):
+                vid = (v.get("id") or "").strip()
+                if vid and vid not in hit_map:
+                    hit_map[vid] = (eco, pkg_name, pkg_ver)
+
+        vuln_ids = list(hit_map.keys())[:max_vulns]
+        if not vuln_ids:
+            return out
+
+        def _get_one(vid: str) -> Optional[Dict[str, Any]]:
+            try:
+                dr = requests.get(f"https://api.osv.dev/v1/vulns/{vid}", headers=DEFAULT_HEADERS, timeout=10)
+                if dr.status_code != 200:
+                    return None
+                data = dr.json()
+                pub = (data.get("published") or data.get("modified") or "")[:19].replace("T", " ")
+                eco, pkg_name, pkg_ver = hit_map[vid]
+                aliases = data.get("aliases") or []
+                cve_id = next((a.upper() for a in aliases if str(a).upper().startswith("CVE-")), "")
+                tag = cve_id or vid
+                summary = (data.get("summary") or f"Vulnerability in {pkg_name} {pkg_ver}").strip()
+                details = (data.get("details") or "").strip()
+                fixed_vers: List[str] = []
+                for aff in (data.get("affected") or []):
+                    for rng in (aff.get("ranges") or []):
+                        for ev in (rng.get("events") or []):
+                            if ev.get("fixed"):
+                                fixed_vers.append(str(ev["fixed"]))
+                refs = [rf.get("url") for rf in (data.get("references") or []) if rf.get("url")][:8]
+                lines = [
+                    f"{tag} (OSV: {vid}) — Gói phụ thuộc trong dự án: {eco} {pkg_name}@{pkg_ver}",
+                    summary,
+                ]
+                if details:
+                    lines.append(details[:4000])
+                if fixed_vers:
+                    lines.append("Phiên bản đã vá (fixed): " + ", ".join(dict.fromkeys(fixed_vers[:6])))
+                if refs:
+                    lines.append("Tài liệu tham khảo:\n" + "\n".join(f"- {u}" for u in refs))
+                url = f"https://osv.dev/vulnerability/{vid}"
+                return {
+                    "article_id": f"osv-{vid.lower()}",
+                    "source": "OSV.dev",
+                    "title": f"[{tag}] {pkg_name}@{pkg_ver} ({eco}) — {summary}"[:220],
+                    "url": url,
+                    "published_at": pub or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                    "is_historical": bool(pub and pub[:10] < "2026-10-01"),
+                    "content": "\n\n".join(lines),
+                    "force_relevant": True,
+                }
+            except Exception:
+                return None
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for item in pool.map(_get_one, vuln_ids):
+                if item:
+                    out.append(item)
+    except Exception as e:
+        print(f"[OSV CRAWLER] Lỗi: {e}")
+    return out
+
+
+def _fetch_github_advisories(
+    since_date: str = "",
+    scope_id: str = "",
+    project_path: str = "",
+    max_items: int = 35,
+) -> List[Dict[str, Any]]:
+    """Thu thập GitHub Advisory Database (GHSA) công khai (không cần token) theo hệ sinh thái phù hợp Scope/Dự án."""
+    ecosystems: List[str] = []
+    deps = _detect_project_deps_for_osv(project_path, max_deps=20)
+    for eco, _, _ in deps:
+        gh_eco = "pip" if eco.lower() == "pypi" else eco.lower()
+        if gh_eco not in ecosystems:
+            ecosystems.append(gh_eco)
+    if not ecosystems:
+        ecosystems = ["npm", "pip"] if (scope_id in ("", "SCOPE_WEB", "SCOPE_ALL")) else ["pip", "npm"]
+
+    out: List[Dict[str, Any]] = []
+    per_eco = max(10, max_items // max(1, len(ecosystems)))
+    for eco in ecosystems[:3]:
+        try:
+            url = f"https://api.github.com/advisories?ecosystem={eco}&per_page={min(per_eco * 2, 100)}"
+            if since_date and re.match(r"^\d{4}-\d{2}-\d{2}", since_date):
+                url += f"&published=%3E%3D{since_date[:10]}"
+            r = requests.get(
+                url,
+                headers={**DEFAULT_HEADERS, "Accept": "application/vnd.github+json"},
+                timeout=12,
+            )
+            if r.status_code != 200:
+                continue
+            added_eco = 0
+            for adv in (r.json() or []):
+                sev = (adv.get("severity") or "").upper()
+                if sev not in ("HIGH", "CRITICAL"):
+                    continue
+                if added_eco >= per_eco:
+                    break
+                ghsa_id = (adv.get("ghsa_id") or "").strip()
+                cve_id = (adv.get("cve_id") or "").strip().upper()
+                tag = cve_id or ghsa_id
+                if not tag:
+                    continue
+                summary = (adv.get("summary") or ghsa_id).strip()
+                desc = (adv.get("description") or "").strip()
+                cvss_score = (adv.get("cvss") or {}).get("score")
+                added_eco += 1
+                pub = (adv.get("published_at") or "")[:19].replace("T", " ")
+                cwes = [c.get("cwe_id") for c in (adv.get("cwes") or []) if c.get("cwe_id")]
+                pkg_lines = []
+                for v in (adv.get("vulnerabilities") or [])[:6]:
+                    pkg = (v.get("package") or {}).get("name") or ""
+                    vrng = v.get("vulnerable_version_range") or ""
+                    patched = v.get("first_patched_version") or ""
+                    if pkg:
+                        pkg_lines.append(f"- {eco} {pkg} {vrng}" + (f" -> đã vá: {patched}" if patched else ""))
+                body_parts = [f"{tag} ({ghsa_id}) | Mức độ: {sev}" + (f" | CVSS: {cvss_score}" if cvss_score else "")]
+                if cwes:
+                    body_parts.append("CWE: " + ", ".join(cwes))
+                if pkg_lines:
+                    body_parts.append("Gói bị ảnh hưởng:\n" + "\n".join(pkg_lines))
+                if desc:
+                    body_parts.append(desc[:5000])
+                out.append({
+                    "article_id": f"ghsa-{ghsa_id.lower()}",
+                    "source": "GitHub Advisory",
+                    "title": f"[{tag}] ({eco}) {summary}"[:220],
+                    "url": adv.get("html_url") or f"https://github.com/advisories/{ghsa_id}",
+                    "published_at": pub or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                    "is_historical": bool(pub and pub[:10] < "2026-10-01"),
+                    "content": "\n\n".join(body_parts),
+                })
+        except Exception as e:
+            print(f"[GHSA CRAWLER] {eco} lỗi: {e}")
+    return out
+
+
+def _fetch_nvd_recent(since_date: str = "", max_items: int = 30) -> List[Dict[str, Any]]:
+    """Thu thập CVE mức CRITICAL gần nhất từ NVD REST API v2.0 (tôn trọng giới hạn tốc độ & cửa sổ <= 120 ngày)."""
+    out: List[Dict[str, Any]] = []
+    try:
+        end_dt = datetime.now(timezone.utc)
+        if since_date and re.match(r"^\d{4}-\d{2}-\d{2}", since_date):
+            start_dt = datetime.strptime(since_date[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            if (end_dt - start_dt).days > 110:
+                start_dt = end_dt - timedelta(days=30)
+        else:
+            start_dt = end_dt - timedelta(days=14)
+        pub_start = start_dt.strftime("%Y-%m-%dT00:00:00.000")
+        pub_end = end_dt.strftime("%Y-%m-%dT23:59:59.000")
+        url = (
+            f"https://services.nvd.nist.gov/rest/json/cves/2.0"
+            f"?pubStartDate={pub_start}&pubEndDate={pub_end}"
+            f"&cvssV3Severity=CRITICAL&resultsPerPage={min(max_items, 40)}"
+        )
+        r = requests.get(url, headers=DEFAULT_HEADERS, timeout=15)
+        if r.status_code != 200:
+            return out
+        for entry in (r.json().get("vulnerabilities") or []):
+            cve = entry.get("cve") or {}
+            cve_id = (cve.get("id") or "").strip().upper()
+            if not cve_id:
+                continue
+            pub = (cve.get("published") or "")[:19].replace("T", " ")
+            descs = [d.get("value", "").strip() for d in (cve.get("descriptions") or []) if d.get("lang") == "en" and d.get("value")]
+            desc_txt = descs[0] if descs else ""
+            metrics = cve.get("metrics") or {}
+            score_str = ""
+            for mk in ("cvssMetricV40", "cvssMetricV31", "cvssMetricV30"):
+                m_list = metrics.get(mk) or []
+                if m_list:
+                    cd = m_list[0].get("cvssData") or {}
+                    if cd.get("baseScore") is not None:
+                        score_str = f"{cd['baseScore']} {cd.get('baseSeverity', 'CRITICAL')} | {cd.get('vectorString', '')}".strip()
+                        break
+            cwes = []
+            for w in (cve.get("weaknesses") or []):
+                for d in (w.get("description") or []):
+                    val = (d.get("value") or "").strip()
+                    if val and val not in cwes and val != "NVD-CWE-noinfo":
+                        cwes.append(val)
+            refs = [rf.get("url") for rf in (cve.get("references") or []) if rf.get("url")][:8]
+            parts = [f"{cve_id}" + (f" | CVSS: {score_str}" if score_str else "")]
+            if cwes:
+                parts.append("CWE: " + ", ".join(cwes))
+            if desc_txt:
+                parts.append(desc_txt)
+            if refs:
+                parts.append("Tài liệu vá lỗi:\n" + "\n".join(f"- {u}" for u in refs))
+            short_head = desc_txt.split(".")[0][:120].strip() if desc_txt else "Critical Vulnerability"
+            out.append({
+                "article_id": f"nvd-{cve_id}",
+                "source": "NVD NIST",
+                "title": f"[{cve_id}] {short_head}"[:220],
+                "url": f"https://nvd.nist.gov/vuln/detail/{cve_id}",
+                "published_at": pub or end_dt.strftime("%Y-%m-%d"),
+                "is_historical": bool(pub and pub[:10] < "2026-10-01"),
+                "content": "\n\n".join(parts),
+            })
+    except Exception as e:
+        print(f"[NVD CRAWLER] Lỗi: {e}")
+    return out
+
+
+def _fetch_bleepingcomputer_feed(since_date: str = "", max_items: int = 12) -> List[Dict[str, Any]]:
+    """Thu thập cảnh báo zero-day & tin tức khai thác nhanh từ BleepingComputer RSS."""
+    out: List[Dict[str, Any]] = []
+    content_ns = "{http://purl.org/rss/1.0/modules/content/}encoded"
+    try:
+        r = requests.get("https://www.bleepingcomputer.com/feed/", headers=DEFAULT_HEADERS, timeout=10)
+        if r.status_code != 200:
+            return out
+        root = ET.fromstring(r.content)
+        for item in root.findall(".//item")[:max_items]:
+            title = (item.findtext("title") or "").strip()
+            link = (item.findtext("link") or "").strip()
+            pub_date = (item.findtext("pubDate") or "").strip()
+            sort_ts = _normalize_date_to_iso(pub_date)
+            if since_date and sort_ts[:10] < since_date[:10]:
+                continue
+            raw_html = item.findtext(content_ns) or item.findtext("description") or ""
+            body = _extract_verbatim_article_excerpt(raw_html)
+            if not title or not link:
+                continue
+            out.append({
+                "article_id": f"bc-{hashlib.md5(link.encode('utf-8')).hexdigest()[:8]}",
+                "source": "BleepingComputer",
+                "title": title,
+                "url": link,
+                "published_at": pub_date,
+                "is_historical": sort_ts < "2026-10-01",
+                "content": body,
+            })
+    except Exception as e:
+        print(f"[BLEEPINGCOMPUTER] Lỗi: {e}")
+    return out
+
+
+def _fetch_exploitdb_feed(since_date: str = "", max_items: int = 15) -> List[Dict[str, Any]]:
+    """Thu thập thông tin PoC khai thác mới từ Exploit-DB RSS."""
+    out: List[Dict[str, Any]] = []
+    try:
+        r = requests.get("https://www.exploit-db.com/rss.xml", headers=DEFAULT_HEADERS, timeout=10)
+        if r.status_code != 200:
+            return out
+        root = ET.fromstring(r.content)
+        for item in root.findall(".//item")[:max_items]:
+            title = (item.findtext("title") or "").strip()
+            link = (item.findtext("link") or "").strip()
+            pub_date = (item.findtext("pubDate") or "").strip()
+            desc = _clean_html_inline(item.findtext("description") or "")
+            sort_ts = _normalize_date_to_iso(pub_date)
+            if since_date and sort_ts[:10] < since_date[:10]:
+                continue
+            cves = REGEX_CVE.findall(title + " " + desc)
+            display_title = title
+            if cves and cves[0].upper() not in title.upper():
+                display_title = f"[{cves[0].upper()}] {title}"
+            if not display_title or not link:
+                continue
+            out.append({
+                "article_id": f"edb-{hashlib.md5(link.encode('utf-8')).hexdigest()[:8]}",
+                "source": "Exploit-DB",
+                "title": display_title[:220],
+                "url": link,
+                "published_at": pub_date,
+                "is_historical": sort_ts < "2026-10-01",
+                "content": f"Exploit-DB PoC Advisory: {display_title}\n\n{desc}\n\nNguồn PoC: {link}".strip(),
+            })
+    except Exception as e:
+        print(f"[EXPLOIT-DB] Lỗi: {e}")
+    return out
+
+
+def prune_out_of_scope_articles(scope_id: str) -> Dict[str, Any]:
+    """Xóa các bài đang ở trạng thái pending không thuộc phân hệ Scope (giữ nguyên toàn bộ bài đã học & OSV.dev)."""
+    _init_archive_db()
+    sc = (scope_id or "").strip()
+    if not sc or sc == "SCOPE_ALL":
+        return {"status": "ok", "deleted": 0, "remaining": get_archived_articles().__len__()}
+    from wizard_api_service import compute_scope_relevance
+    to_delete: List[str] = []
+    with sqlite3.connect(ARCHIVE_DB_PATH) as conn:
+        rows = conn.execute(
+            "SELECT article_id, source_name, title, content FROM articles_archive WHERE status = 'pending'"
+        ).fetchall()
+        for aid, src, title, content in rows:
+            if src == "OSV.dev":
+                continue
+            if compute_scope_relevance(sc, title or "", content or "") < 20:
+                to_delete.append(aid)
+        if to_delete:
+            conn.executemany("DELETE FROM articles_archive WHERE article_id = ?", [(aid,) for aid in to_delete])
+            conn.commit()
+        remaining = conn.execute("SELECT COUNT(*) FROM articles_archive").fetchone()[0]
+    return {"status": "success", "scope_id": sc, "deleted": len(to_delete), "remaining": remaining}
 
 
 def _event_signature(title: str) -> Tuple[Set[str], Set[str]]:
@@ -491,15 +900,17 @@ def _save_articles_to_db(items: List[Dict[str, Any]], purge_synthetic: bool = Tr
         conn.commit()
 
 
-def crawl_all_sources_and_archive(limit_per_source: int = 10) -> List[Dict[str, Any]]:
+def crawl_all_sources_and_archive(
+    limit_per_source: int = 10,
+    scope_id: str = "",
+    project_path: str = "",
+) -> List[Dict[str, Any]]:
     """
-    Multi-Source OSINT Crawler: Cào trực tiếp nội dung NGUYÊN BẢN (100% Verbatim) từ 6 nguồn CTI quốc tế:
-    1. TheHackerNews (thehackernews.com — cào toàn văn thân bài #articlebody)
-    2. Kaspersky Securelist (securelist.com/feed/ — toàn văn <content:encoded>)
-    3. Check Point Research (research.checkpoint.com/feed/ — toàn văn <content:encoded>)
-    4. SentinelOne Labs (sentinelone.com/labs/feed/ — toàn văn <content:encoded>)
-    5. The DFIR Report (thedfirreport.com/feed/ — toàn văn báo cáo DFIR)
-    6. CISA KEV US Gov (cisa.gov — nguyên bản mô tả lỗ hổng CVE)
+    Multi-Source OSINT & CVE Crawler: Cào trực tiếp nội dung NGUYÊN BẢN từ 11 nguồn CTI/CVE quốc tế:
+    1. TheHackerNews  2. Kaspersky Securelist  3. Check Point Research  4. SentinelOne Labs
+    5. The DFIR Report  6. CISA KEV  7. BleepingComputer  8. Exploit-DB
+    9. GitHub Advisory (GHSA)  10. OSV.dev (đúng thư viện dự án)  11. NVD NIST
+    Nếu truyền scope_id (khác SCOPE_ALL), lọc chỉ giữ bài khớp phân hệ trước khi lưu SQLite.
     """
     collected: List[Dict[str, Any]] = []
     content_ns = "{http://purl.org/rss/1.0/modules/content/}encoded"
@@ -714,7 +1125,7 @@ def crawl_all_sources_and_archive(limit_per_source: int = 10) -> List[Dict[str, 
             pass
         return out
 
-    with ThreadPoolExecutor(max_workers=6) as src_pool:
+    with ThreadPoolExecutor(max_workers=10) as src_pool:
         futures = [
             src_pool.submit(_fetch_thn),
             src_pool.submit(_fetch_securelist),
@@ -722,6 +1133,11 @@ def crawl_all_sources_and_archive(limit_per_source: int = 10) -> List[Dict[str, 
             src_pool.submit(_fetch_sentinelone),
             src_pool.submit(_fetch_dfir),
             src_pool.submit(_fetch_cisa),
+            src_pool.submit(_fetch_bleepingcomputer_feed, "", 12),
+            src_pool.submit(_fetch_exploitdb_feed, "", 15),
+            src_pool.submit(_fetch_github_advisories, "", scope_id, project_path, 30),
+            src_pool.submit(_fetch_osv_for_project, project_path, "", 25),
+            src_pool.submit(_fetch_nvd_recent, "", 25),
         ]
         for fut in futures:
             try:
@@ -730,7 +1146,9 @@ def crawl_all_sources_and_archive(limit_per_source: int = 10) -> List[Dict[str, 
                 pass
 
     if collected:
-        _save_articles_to_db(collected, purge_synthetic=True)
+        collected, _dropped = _filter_items_by_scope(collected, scope_id)
+        if collected:
+            _save_articles_to_db(collected, purge_synthetic=True)
 
     return get_archived_articles()
 
@@ -762,6 +1180,8 @@ def crawl_year_to_date_archive(
     since_date: str = "2026-01-01",
     max_thn: int = 600,
     max_cisa: int = 350,
+    scope_id: str = "",
+    project_path: str = "",
 ) -> Dict[str, Any]:
     """
     Quét và thu thập bổ sung toàn diện các bài báo / khuyến cáo lỗ hổng từ đầu năm (2026-01-01) đến nay
@@ -947,13 +1367,18 @@ def crawl_year_to_date_archive(
             print(f"[YTD CRAWLER] {src_name} error: {e}")
         return out
 
-    with ThreadPoolExecutor(max_workers=5) as ytd_pool:
+    with ThreadPoolExecutor(max_workers=10) as ytd_pool:
         tasks = [
             ("CISA US Gov", ytd_pool.submit(_ytd_cisa)),
             ("TheHackerNews", ytd_pool.submit(_ytd_thn)),
             ("Kaspersky Securelist", ytd_pool.submit(_ytd_rss_paged, "https://securelist.com/feed/", 6, "Kaspersky Securelist", "securelist")),
             ("SentinelOne Labs", ytd_pool.submit(_ytd_rss_paged, "https://www.sentinelone.com/labs/feed/", 4, "SentinelOne Labs", "s1")),
             ("The DFIR Report", ytd_pool.submit(_ytd_rss_paged, "https://thedfirreport.com/feed/", 3, "The DFIR Report", "dfir")),
+            ("BleepingComputer", ytd_pool.submit(_fetch_bleepingcomputer_feed, since_date, 15)),
+            ("Exploit-DB", ytd_pool.submit(_fetch_exploitdb_feed, since_date, 15)),
+            ("GitHub Advisory", ytd_pool.submit(_fetch_github_advisories, since_date, scope_id, project_path, 40)),
+            ("OSV.dev", ytd_pool.submit(_fetch_osv_for_project, project_path, since_date, 25)),
+            ("NVD NIST", ytd_pool.submit(_fetch_nvd_recent, since_date, 30)),
         ]
         for src_label, fut in tasks:
             try:
@@ -963,7 +1388,9 @@ def crawl_year_to_date_archive(
             except Exception:
                 pass
 
-    # 6. Lưu vĩnh viễn vào SQLite database
+    # 6. Lọc đúng phân hệ Scope trước khi lưu vĩnh viễn vào SQLite database
+    raw_count = len(collected)
+    collected, dropped_out_of_scope = _filter_items_by_scope(collected, scope_id)
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     if collected:
         _save_articles_to_db(collected, purge_synthetic=True)
@@ -974,7 +1401,10 @@ def crawl_year_to_date_archive(
     return {
         "status": "success",
         "since_date": since_date,
+        "scope_id": scope_id or "SCOPE_ALL",
         "scanned_at_utc": now_str,
+        "raw_fetched": raw_count,
+        "dropped_out_of_scope": dropped_out_of_scope,
         "collected_in_batch": len(collected),
         "total_articles_in_db": total_in_db,
         "sources_breakdown": stats_breakdown,
@@ -1035,7 +1465,12 @@ def get_cti_gap_status() -> Dict[str, Any]:
     }
 
 
-def crawl_gap_catchup_archive(since_date: Optional[str] = None, max_per_source: int = 50) -> Dict[str, Any]:
+def crawl_gap_catchup_archive(
+    since_date: Optional[str] = None,
+    max_per_source: int = 50,
+    scope_id: str = "",
+    project_path: str = "",
+) -> Dict[str, Any]:
     """
     Quy trình Cào Bù Tình Báo (CTI Downtime Gap Recovery):
     Tự động rà soát và thu thập toàn bộ các bài báo an ninh mạng được công bố trong khoảng
@@ -1185,6 +1620,24 @@ def crawl_gap_catchup_archive(since_date: Optional[str] = None, max_per_source: 
                     stats_breakdown["Check Point Research"] += 1
     except Exception as e:
         print(f"[CATCH-UP CRAWLER] CheckPoint error: {e}")
+
+    # 5. Bổ sung nguồn CVE / PoC / Zero-day mới
+    for label, fn in (
+        ("BleepingComputer", lambda: _fetch_bleepingcomputer_feed(target_since, min(max_per_source, 15))),
+        ("Exploit-DB", lambda: _fetch_exploitdb_feed(target_since, min(max_per_source, 15))),
+        ("GitHub Advisory", lambda: _fetch_github_advisories(target_since, scope_id, project_path, 35)),
+        ("OSV.dev", lambda: _fetch_osv_for_project(project_path, target_since, 25)),
+        ("NVD NIST", lambda: _fetch_nvd_recent(target_since, 25)),
+    ):
+        try:
+            extra_items = fn()
+            collected.extend(extra_items)
+            stats_breakdown[label] = len(extra_items)
+        except Exception as e:
+            print(f"[CATCH-UP CRAWLER] {label} error: {e}")
+
+    # Lọc bài đúng phân hệ Scope trước khi lưu SQLite
+    collected, _dropped_oos = _filter_items_by_scope(collected, scope_id)
 
     # Lọc bài mới chưa có trong SQLite
     new_articles_added = 0
@@ -1431,12 +1884,47 @@ def enrich_cisa_article_from_nvd(article_id: str, cve_id: str) -> Dict[str, Any]
             headers=DEFAULT_HEADERS,
             timeout=15,
         )
-        if r.status_code == 403 or r.status_code == 429:
-            return {"status": "error", "message": "NVD API đang giới hạn tốc độ (vui lòng thử lại sau 30 giây)."}
-        r.raise_for_status()
-        vulns = r.json().get("vulnerabilities", [])
+        vulns = []
+        if r.status_code == 200:
+            vulns = r.json().get("vulnerabilities", [])
         if not vulns:
-            return {"status": "error", "message": f"Không tìm thấy {clean_cve} trên NVD API."}
+            # Fallback chính thức sang CVE.org (MITRE CNA Registry) khi NVD trễ hoặc giới hạn tốc độ
+            c_resp = requests.get(f"https://cveawg.mitre.org/api/cve/{clean_cve}", headers=DEFAULT_HEADERS, timeout=12)
+            if c_resp.status_code == 200:
+                cdata_org = c_resp.json()
+                cna = (cdata_org.get("containers") or {}).get("cna") or {}
+                org_descs = [d.get("value", "").strip() for d in (cna.get("descriptions") or []) if d.get("lang", "").startswith("en") and d.get("value")]
+                org_cwes = [pt.get("cweId") for pt in (sum([p.get("descriptions") or [] for p in (cna.get("problemTypes") or [])], [])) if pt.get("cweId")]
+                org_refs = [rf.get("url") for rf in (cna.get("references") or []) if rf.get("url")][:12]
+                org_secs = [f"=== CHI TIẾT KỸ THUẬT TỪ CVE.ORG (MITRE CNA - {clean_cve}) ==="]
+                if org_descs:
+                    org_secs.append("Mô tả từ CNA:\n" + org_descs[0])
+                if org_cwes:
+                    org_secs.append("Điểm yếu (CWE): " + ", ".join(dict.fromkeys(org_cwes)))
+                if org_refs:
+                    org_secs.append("Liên kết tham khảo:\n" + "\n".join(f"- {u}" for u in org_refs))
+                org_block = "\n\n".join(org_secs)
+                with sqlite3.connect(ARCHIVE_DB_PATH) as conn:
+                    row = conn.execute("SELECT content FROM articles_archive WHERE article_id = ?", (article_id,)).fetchone()
+                    if not row:
+                        return {"status": "error", "message": "Không tìm thấy bài báo trong SQLite."}
+                    cur_c = (row[0] or "").strip()
+                    new_c = (cur_c + "\n\n" + org_block).strip() if org_block not in cur_c else cur_c
+                    conn.execute("UPDATE articles_archive SET content = ? WHERE article_id = ?", (new_c[:25000], article_id))
+                    conn.commit()
+                return {
+                    "status": "success",
+                    "article_id": article_id,
+                    "cve_id": clean_cve,
+                    "source": "CVE.org",
+                    "content": new_c[:25000],
+                    "char_length": len(new_c),
+                    "cwes": org_cwes,
+                    "refs_count": len(org_refs),
+                }
+            if r.status_code in (403, 429):
+                return {"status": "error", "message": "NVD API đang giới hạn tốc độ và CVE.org chưa trả về bản ghi."}
+            return {"status": "error", "message": f"Không tìm thấy {clean_cve} trên NVD API và CVE.org."}
         cve = vulns[0].get("cve", {})
 
         sections: List[str] = [f"=== CHI TIẾT KỸ THUẬT TỪ NVD API v2.0 ({clean_cve}) ==="]

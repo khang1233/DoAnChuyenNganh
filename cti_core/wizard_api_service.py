@@ -1008,7 +1008,7 @@ def wizard_crawl_scope(
     # Luôn cào bài mới thực tế khi trực tuyến; nếu DB trống hoặc quá ít bài khớp scope trong mốc lịch sử, cào bổ sung sâu theo mốc năm
     if live_crawl or count_all < 40:
         try:
-            crawl_all_sources_and_archive(limit_per_source=8)
+            crawl_all_sources_and_archive(limit_per_source=8, scope_id=scope_id, project_path=str(target))
         except Exception as e:
             print(f"[WIZARD CRAWL] Khong the cao RSS truc tuyen: {e}")
 
@@ -1027,7 +1027,13 @@ def wizard_crawl_scope(
 
     if live_crawl or count_in_window < min_window_count or scope_matched_in_window < min_scope_count or needs_historical_years:
         try:
-            crawl_year_to_date_archive(since_date=min_date, max_thn=cap_thn, max_cisa=cap_cisa)
+            crawl_year_to_date_archive(
+                since_date=min_date,
+                max_thn=cap_thn,
+                max_cisa=cap_cisa,
+                scope_id=scope_id,
+                project_path=str(target),
+            )
         except Exception as e:
             print(f"[WIZARD CRAWL YTD] Khong the cao bo sung theo nam: {e}")
 
