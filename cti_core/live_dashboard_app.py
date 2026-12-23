@@ -9282,8 +9282,6 @@ def api_find_article_by_ioc(ioc: str = Query("")):
 @app.get("/api/articles")
 def api_get_articles(source: str = Query("ALL"), min_date: str = Query(""), scope_id: str = Query("")):
     arts = get_archived_articles(source_filter=source, min_date=min_date)
-    if not arts and source == "ALL" and not min_date:
-        arts = crawl_all_sources_and_archive(limit_per_source=8)
     if scope_id and scope_id != "SCOPE_ALL" and arts:
         try:
             from wizard_api_service import compute_scope_relevance
@@ -11530,8 +11528,9 @@ class ServerAutonomousDaemon:
                 time.sleep(1)
                 now = time.time()
 
-                # 1. Quét tự động định kỳ các nguồn báo OSINT trên server
-                if self.auto_scan_enabled and not self.is_scanning:
+                # 1. Quét tự động định kỳ các nguồn báo OSINT trên server (chỉ khi dự án đã thiết lập xong Bước 5)
+                has_active_project = (SANDBOX_DIR / "last_active_project.json").exists()
+                if has_active_project and self.auto_scan_enabled and not self.is_scanning:
                     if now >= self.next_scan_time:
                         self.is_scanning = True
                         self.last_scan_result = "Crawler Server: Đang tự động quét 6 nguồn OSINT quốc tế..."
@@ -11900,7 +11899,13 @@ def api_reset_project(req: TargetRequest):
     except Exception:
         pass
 
-    # 2. Xóa hẳn last_active_project.json để đưa hệ thống về Landing Wizard ban đầu
+    # 2. Dừng daemon nền & xóa hẳn last_active_project.json để đưa hệ thống về Landing Wizard ban đầu
+    try:
+        server_daemon.auto_scan_enabled = False
+        server_daemon.auto_queue_enabled = False
+        server_daemon.next_scan_time = time.time() + server_daemon.scan_interval_sec
+    except Exception:
+        pass
     try:
         lap = SANDBOX_DIR / "last_active_project.json"
         if lap.exists():
@@ -12208,9 +12213,11 @@ def _start_247_daemon_on_boot() -> None:
 
     server_daemon.start_worker()
 
-    # Tự động phát hiện khoảng trống thời gian tắt máy và cào bù ngầm khi khởi động
+    # Tự động phát hiện khoảng trống thời gian tắt máy và cào bù ngầm khi khởi động (chỉ khi đã cấu hình dự án)
     def _auto_gap_catchup_worker():
         time.sleep(3)
+        if not (SANDBOX_DIR / "last_active_project.json").exists():
+            return
         try:
             gap_info = get_cti_gap_status()
             if gap_info.get("gap_hours", 0) >= 3.0:
