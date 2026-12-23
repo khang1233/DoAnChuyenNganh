@@ -28,11 +28,11 @@ if str(CORE_DIR) not in sys.path:
 
 from cti_local_agent_pipeline import ensure_ollama_running, refang, run_single_article_pipeline
 
-ARTICLES_PATH = BENCH_DIR / "articles_50_2026.json"
-GT_PATH = BENCH_DIR / "ground_truth_50.json"
+ARTICLES_PATH = BENCH_DIR / "articles_400_4scopes_2026.json"
+GT_PATH = BENCH_DIR / "ground_truth_400.json"
 DEFAULT_MODEL = "qwen3:8b"
 
-app = FastAPI(title="CTI 50-Article Ground Truth & AI Comparison Workbench")
+app = FastAPI(title="CTI 400-Article Ground Truth & AI Comparison Workbench")
 
 _cache_lock = threading.Lock()
 _batch_lock = threading.Lock()
@@ -135,13 +135,13 @@ def _compute_article_diff(gt: Dict[str, Any], pred: Dict[str, Any]) -> Dict[str,
 
 def _find_latest_run_cache(preferred_model: str = DEFAULT_MODEL) -> tuple[str, Path, Dict[str, Any]]:
     safe_tag = re.sub(r"[^a-zA-Z0-9._-]", "_", preferred_model)
-    pref_path = BENCH_DIR / f"agent_skill_runs_{safe_tag}.json"
+    pref_path = BENCH_DIR / f"agent_skill_runs_400_{safe_tag}.json"
     if pref_path.exists():
         return preferred_model, pref_path, _load_json(pref_path, {})
-    caches = sorted(BENCH_DIR.glob("agent_skill_runs_*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    caches = sorted(BENCH_DIR.glob("agent_skill_runs_400_*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
     if caches:
         data = _load_json(caches[0], {})
-        model_name = caches[0].stem.replace("agent_skill_runs_", "").replace("_", ":", 1)
+        model_name = caches[0].stem.replace("agent_skill_runs_400_", "").replace("_", ":", 1)
         return model_name, caches[0], data
     return preferred_model, pref_path, {}
 
@@ -179,7 +179,7 @@ def get_all_data():
 def save_annotation(req: SaveAnnotationRequest):
     gt_list = _load_json(GT_PATH, [])
     if not gt_list:
-        raise HTTPException(status_code=404, detail="ground_truth_50.json not found")
+        raise HTTPException(status_code=404, detail="ground_truth_400.json not found")
     updated = False
     for item in gt_list:
         if item["article_id"] == req.article_id:
@@ -290,7 +290,7 @@ def run_compare_one(req: CompareOneRequest):
     )
     active_model = res.get("model", req.model)
     safe_tag = re.sub(r"[^a-zA-Z0-9._-]", "_", active_model)
-    cache_path = BENCH_DIR / f"agent_skill_runs_{safe_tag}.json"
+    cache_path = BENCH_DIR / f"agent_skill_runs_400_{safe_tag}.json"
     with _cache_lock:
         cache = _load_json(cache_path, {})
         cache[art["article_id"]] = res
@@ -353,7 +353,7 @@ def _batch_worker(model: str, force_rerun: bool) -> None:
 
         active_model = active_model_or_err
         safe_tag = re.sub(r"[^a-zA-Z0-9._-]", "_", active_model)
-        cache_path = BENCH_DIR / f"agent_skill_runs_{safe_tag}.json"
+        cache_path = BENCH_DIR / f"agent_skill_runs_400_{safe_tag}.json"
         articles = _load_json(ARTICLES_PATH, [])
 
         with _cache_lock:
@@ -1068,7 +1068,7 @@ HTML_UI = r"""<!DOCTYPE html>
       <a href="http://127.0.0.1:8765" class="CleanBtn" style="border-color:#2563eb; color:#1d4ed8; background:#eff6ff; font-weight:600; text-decoration:none; display:inline-flex; align-items:center; gap:4px; padding:5px 12px; border-radius:6px; font-size:12px;" title="Quay lại Web Dashboard Tổng (Cổng 8765)">
         &larr; Về Dashboard Tổng (8765)
       </a>
-      <span class="BadgeCompleted" id="progressPill" style="font-size:12.5px; padding:5px 12px;">0 / 50 đã gán</span>
+      <span class="BadgeCompleted" id="progressPill" style="font-size:12.5px; padding:5px 12px;">0 / 400 đã gán</span>
       <span class="MetaPill" style="font-size:12px;">Model chuẩn: <b class="mono" id="defaultModelLabel">qwen3:8b</b></span>
     </div>
   </nav>
@@ -1098,7 +1098,7 @@ HTML_UI = r"""<!DOCTYPE html>
         <section class="CyberBox">
           <div class="BoxLegend">1. NỘI DUNG BÀI BÁO CTI</div>
           <div id="readerHeaderArea" class="ArticleHeaderCard">
-            <div style="color:var(--text-muted)">Đang tải dữ liệu 50 bài báo...</div>
+            <div style="color:var(--text-muted)">Đang tải dữ liệu 400 bài báo...</div>
           </div>
           <div class="LegendBar" style="justify-content:space-between;">
             <label style="display:inline-flex; align-items:center; gap:7px; cursor:pointer; color:var(--text-main); font-weight:500;">
@@ -1181,7 +1181,7 @@ HTML_UI = r"""<!DOCTYPE html>
         <div>
           <b>Đối Chiếu Ground Truth Tay vs Local AI Agent (<span id="cmpModelName" class="mono">qwen3:8b</span>)</b>
           <span style="margin:0 8px;">&bull;</span>
-          <span>Chạy tuần tự từng bài và tự động lưu cache vào <code class="mono">agent_skill_runs_*.json</code></span>
+          <span>Chạy tuần tự từng bài và tự động lưu cache vào <code class="mono">agent_skill_runs_400_*.json</code></span>
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <button class="CleanBtn btn-safe" id="btnRunAllMissing" onclick="startCompareAll(false)">Phân Tích All Bài (Còn Thiếu)</button>
@@ -1194,7 +1194,7 @@ HTML_UI = r"""<!DOCTYPE html>
       <div id="batchProgressPanel" class="BatchProgressCard">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
           <div id="batchStatusText" style="font-weight:600; color:var(--text-main); display:flex; align-items:center; gap:8px;">Đang chuẩn bị...</div>
-          <div id="batchCountsText" class="mono" style="font-size:12px; color:var(--text-muted);">0 / 50</div>
+          <div id="batchCountsText" class="mono" style="font-size:12px; color:var(--text-muted);">0 / 400</div>
         </div>
         <div id="batchStepText" style="font-size:12.5px; color:var(--primary); font-weight:500; margin-top:4px; display:none;"></div>
         <div class="ProgressTrack"><div id="batchProgressFill" class="ProgressFill"></div></div>
@@ -1343,7 +1343,7 @@ function jumpNextPending() {
   if (target) {
     selectArticle(target.article_id);
   } else {
-    showToast('Tất cả 50 bài báo đã được gán nhãn!');
+    showToast('Tất cả 400 bài báo đã được gán nhãn!');
   }
 }
 
@@ -1448,6 +1448,7 @@ function selectArticle(aid) {
     : '<span class="BadgePending">Chưa gán</span>';
 
   const imgBadge = it.image_count ? `<span class="MetaPill">Hình ảnh: <b>${it.image_count}</b></span>` : '';
+  const scopeBadge = it.scope_id ? `<span class="MetaPill" style="background:#eff6ff; border-color:#bfdbfe; color:#1d4ed8;">Scope: <b>${escapeHtml(it.scope_id)}</b></span>` : '';
   const authorBadge = it.author ? `<span class="MetaPill">Tác giả: <b>${escapeHtml(it.author)}</b></span>` : '';
   const tagBadge = it.tags ? `<span class="MetaPill">Chủ đề: <b>${escapeHtml(it.tags)}</b></span>` : '';
 
@@ -1459,6 +1460,7 @@ function selectArticle(aid) {
     <div class="MetaPills">
       <span class="MetaPill">Ngày đăng: <b>${escapeHtml(it.published_date)}</b></span>
       <span class="MetaPill">Nguồn: <b>${escapeHtml(it.source_name)}</b></span>
+      ${scopeBadge}
       ${authorBadge}
       ${tagBadge}
       <span class="MetaPill">Độ dài: <b>${it.word_count} từ</b> (~${it.read_minutes} phút đọc)</span>
@@ -1825,7 +1827,7 @@ async function pollBatchStatus(forceOnce = false) {
 
 async function startCompareAll(forceRerun) {
   if (forceRerun) {
-    const ok = confirm('Chạy lại toàn bộ 50 bài từ đầu (ghi đè cache hiện có)? Quá trình chạy local LLM có thể mất vài chục phút.');
+    const ok = confirm('Chạy lại toàn bộ 400 bài từ đầu (ghi đè cache hiện có)? Quá trình chạy local LLM có thể mất nhiều thời gian.');
     if (!ok) return;
   }
   __lastSeenCompleted = 0;
@@ -1838,7 +1840,7 @@ async function startCompareAll(forceRerun) {
   const data = await res.json();
   renderBatchState(data.state);
   loadComparison();
-  showToast(forceRerun ? 'Bắt đầu phân tích lại toàn bộ 50 bài...' : 'Bắt đầu phân tích các bài còn thiếu...');
+  showToast(forceRerun ? 'Bắt đầu phân tích lại toàn bộ 400 bài...' : 'Bắt đầu phân tích các bài còn thiếu...');
   clearTimeout(__batchPollTimer);
   __batchPollTimer = setTimeout(() => pollBatchStatus(false), 800);
 }
