@@ -377,7 +377,7 @@ def _filter_items_by_scope(items: List[Dict[str, Any]], scope_id: str = "") -> T
         if it.get("force_relevant") or it.get("source") == "OSV.dev":
             kept.append(it)
             continue
-        if compute_scope_relevance(sc, it.get("title", ""), it.get("content", "")) >= 20:
+        if compute_scope_relevance(sc, it.get("title", ""), it.get("content", ""), source=it.get("source", "")) >= 20:
             kept.append(it)
         else:
             dropped += 1
@@ -741,13 +741,13 @@ def _fetch_exploitdb_feed(since_date: str = "", max_items: int = 15) -> List[Dic
     return out
 
 
-def prune_out_of_scope_articles(scope_id: str) -> Dict[str, Any]:
+def prune_out_of_scope_articles(scope_id: str, keep_perimeter: bool = False) -> Dict[str, Any]:
     """Xóa các bài đang ở trạng thái pending không thuộc phân hệ Scope (giữ nguyên toàn bộ bài đã học & OSV.dev)."""
     _init_archive_db()
     sc = (scope_id or "").strip()
     if not sc or sc == "SCOPE_ALL":
-        return {"status": "ok", "deleted": 0, "remaining": get_archived_articles().__len__()}
-    from wizard_api_service import compute_scope_relevance
+        return {"status": "ok", "deleted": 0, "remaining": len(get_archived_articles())}
+    from wizard_api_service import compute_scope_relevance, classify_scope_a_tier
     to_delete: List[str] = []
     with sqlite3.connect(ARCHIVE_DB_PATH) as conn:
         rows = conn.execute(
@@ -756,7 +756,9 @@ def prune_out_of_scope_articles(scope_id: str) -> Dict[str, Any]:
         for aid, src, title, content in rows:
             if src == "OSV.dev":
                 continue
-            if compute_scope_relevance(sc, title or "", content or "") < 20:
+            if keep_perimeter and sc == "SCOPE_WEB" and classify_scope_a_tier(src, title or "", content or "") == "PERIMETER_ONLY":
+                continue
+            if compute_scope_relevance(sc, title or "", content or "", source=src) < 20:
                 to_delete.append(aid)
         if to_delete:
             conn.executemany("DELETE FROM articles_archive WHERE article_id = ?", [(aid,) for aid in to_delete])
@@ -1723,6 +1725,11 @@ def get_archived_articles(source_filter: str = "ALL", keyword: str = "", min_dat
         proc_time = float(r["processing_time_sec"] or 0) if "processing_time_sec" in r.keys() else 0.0
         fetched_at = r["fetched_at_utc"] if "fetched_at_utc" in r.keys() and r["fetched_at_utc"] else sort_ts
         last_analyzed = r["last_analyzed_at"] if "last_analyzed_at" in r.keys() and r["last_analyzed_at"] else ""
+        try:
+            from wizard_api_service import classify_scope_a_tier
+            scope_a_tier = classify_scope_a_tier(r["source_name"], r["title"], content_txt)
+        except Exception:
+            scope_a_tier = "OUT_OF_SCOPE_APP"
         item = {
             "article_id": r["article_id"],
             "source": r["source_name"],
@@ -1738,6 +1745,7 @@ def get_archived_articles(source_filter: str = "ALL", keyword: str = "", min_dat
             "processing_time_sec": proc_time,
             "fetched_at": fetched_at,
             "last_analyzed_at": last_analyzed,
+            "scope_a_tier": scope_a_tier,
         }
         if sf == "NEW_ONLY" and is_hist:
             continue

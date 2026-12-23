@@ -2223,6 +2223,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
           <select class="CleanSelect" id="historyScopeFilter" onchange="renderHistoryManager()">
             <option value="ALL">Phân hệ: Tất cả</option>
+            <option value="APP_STACK">Scope A: App Stack (Web/API/OSV)</option>
+            <option value="PERIMETER_ONLY">Tầng biên / KEV (SOC)</option>
+            <option value="OUT_OF_SCOPE_APP">Ngoài Scope A (Nhiễu)</option>
             <option value="SCOPE_WEB">Web &amp; API (SCOPE_WEB)</option>
             <option value="SCOPE_NETWORK">Mạng &amp; C2 (SCOPE_NETWORK)</option>
             <option value="SCOPE_ENDPOINT">Máy trạm &amp; EDR (SCOPE_ENDPOINT)</option>
@@ -3749,27 +3752,42 @@ HTML_PAGE = r"""<!DOCTYPE html>
       if (!hasTechs && !hasVers) return emptyRes;
 
       const techHay = ((hasTechs ? wzProjectTechs.join(' ') : '') + ' ' + Object.keys(rtNorm).join(' ')).toLowerCase();
-      const hay = ((art.title || '') + ' ' + (art.content || '')).toLowerCase();
+      const cleanTitle = (art.title || '').replace(/https?:\/\/\S+/g, ' ');
+      const cleanContent = (art.content || '').replace(/https?:\/\/\S+/g, ' ');
+      const pkgHeaders = cleanContent.split('\n').slice(0, 12).filter(ln => {
+        const ll = ln.toLowerCase();
+        return ll.includes('gói phụ thuộc') || ll.includes('gói bị ảnh hưởng') || ll.includes('osv:') || ll.includes('affected package') || ll.includes('package:');
+      }).join('\n');
+      const titlePkgHay = (cleanTitle + '\n' + pkgHeaders).toLowerCase();
+      const hay = (cleanTitle + ' ' + cleanContent).toLowerCase();
       const exactMatches = [];
       const stackMatches = [];
 
       for (const [label, aliases] of TECH_MATCH_CATALOG) {
         const inProject = techHay.includes(label.toLowerCase()) || aliases.some(a => {
           const esc = a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          return new RegExp('\\b' + esc + '\\b', 'i').test(techHay);
+          return new RegExp('(?<![a-z0-9])' + esc + '(?![a-z0-9])', 'i').test(techHay);
         });
         if (!inProject) continue;
+
+        const primaryHits = [];
+        for (const a of aliases) {
+          const esc = a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const pre = new RegExp('(?<![a-z0-9])' + esc + '(?![a-z0-9])', 'gi');
+          let pm;
+          while ((pm = pre.exec(titlePkgHay)) !== null) primaryHits.push(pm.index);
+        }
+        if (primaryHits.length === 0) continue;
 
         const hitPositions = [];
         for (const a of aliases) {
           const esc = a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          const re = new RegExp('\\b' + esc + '\\b', 'gi');
+          const re = new RegExp('(?<![a-z0-9])' + esc + '(?![a-z0-9])', 'gi');
           let hm;
           while ((hm = re.exec(hay)) !== null) {
             hitPositions.push(hm.index);
           }
         }
-        if (hitPositions.length === 0) continue;
 
         const projVerStr = rtNorm[label] || '';
         const projTuple = projVerStr ? _parseVerTupleJs(projVerStr) : null;
@@ -3795,6 +3813,20 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
     function getArticleMatchedTechs(art) {
       return evaluateArticleStackMatch(art).matchedTechs;
+    }
+
+    function formatScopeTierBadgeHtml(art) {
+      const tier = (art && art.scope_a_tier) || '';
+      if (tier === 'APP_STACK') {
+        return `<span style="display:inline-block; background:var(--safe-bg); color:var(--safe); border:1px solid var(--safe-border); font-weight:600; font-size:10.5px; padding:1px 6px; border-radius:4px; margin-right:4px;">App Stack</span>`;
+      }
+      if (tier === 'PERIMETER_ONLY') {
+        return `<span style="display:inline-block; background:var(--amber-bg); color:var(--amber); border:1px solid var(--amber-border); font-weight:600; font-size:10.5px; padding:1px 6px; border-radius:4px; margin-right:4px;">Tầng biên · SOC</span>`;
+      }
+      if (tier === 'OUT_OF_SCOPE_APP') {
+        return `<span style="display:inline-block; background:var(--surface-2); color:var(--text-muted); border:1px solid var(--border); font-weight:500; font-size:10.5px; padding:1px 6px; border-radius:4px; margin-right:4px;">Ngoài Scope A</span>`;
+      }
+      return '';
     }
 
     function formatStackMatchBadgeHtml(matchInfo) {
@@ -3894,13 +3926,21 @@ HTML_PAGE = r"""<!DOCTYPE html>
         if (statusFilter === 'HAS_CVE' && ((a.ioc_counts?.cves || 0) === 0)) return false;
         if (srcFilter !== 'ALL' && !a.source.toLowerCase().includes(srcFilter.toLowerCase())) return false;
         if (scopeFilter !== 'ALL' && scopeFilter !== 'SCOPE_ALL') {
-          const contentHay = `${a.title} ${a.content || ''}`.toLowerCase();
-          const scopeParts = scopeFilter.split(',').map(s => s.trim()).filter(Boolean);
-          const matchesAnyScope = scopeParts.some(sp => {
-            const kws = scopeKeywordsMap[sp];
-            return !kws || kws.some(sk => contentHay.includes(sk));
-          });
-          if (!matchesAnyScope) return false;
+          const tier = a.scope_a_tier || 'OUT_OF_SCOPE_APP';
+          if (scopeFilter === 'APP_STACK' || scopeFilter === 'PERIMETER_ONLY' || scopeFilter === 'OUT_OF_SCOPE_APP') {
+            if (tier !== scopeFilter) return false;
+          } else if (scopeFilter === 'SCOPE_WEB') {
+            if (tier !== 'APP_STACK') return false;
+          } else {
+            const contentHay = `${a.title}`.toLowerCase();
+            const scopeParts = scopeFilter.split(',').map(s => s.trim()).filter(Boolean);
+            const matchesAnyScope = scopeParts.some(sp => {
+              if (sp === 'SCOPE_WEB') return tier === 'APP_STACK';
+              const kws = scopeKeywordsMap[sp];
+              return !kws || kws.some(sk => new RegExp(`(?<![a-z0-9])${sk.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`, 'i').test(contentHay));
+            });
+            if (!matchesAnyScope) return false;
+          }
         }
         if (kw) {
           const hay = `${a.title} ${a.source} ${a.published_at} ${a.content}`.toLowerCase();
@@ -4002,7 +4042,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
         const isExactVerMatch = (stackMatch.matchLevel === 'EXACT_VERSION');
         const isStackOnlyMatch = (stackMatch.matchLevel === 'STACK_ONLY');
         const matchBadgeStr = formatStackMatchBadgeHtml(stackMatch);
-        const matchBadgeHtml = matchBadgeStr ? `<div style="margin-top:4px;">${matchBadgeStr}</div>` : '';
+        const tierBadgeStr = formatScopeTierBadgeHtml(art);
+        const matchBadgeHtml = (tierBadgeStr || matchBadgeStr) ? `<div style="margin-top:4px; display:flex; flex-wrap:wrap; align-items:center; gap:4px;">${tierBadgeStr}${matchBadgeStr}</div>` : '';
         const rowStyle = isExactVerMatch
           ? 'background:var(--danger-bg); box-shadow:inset 3px 0 0 var(--danger);'
           : (isStackOnlyMatch ? 'background:var(--amber-bg); box-shadow:inset 3px 0 0 var(--amber);' : '');
@@ -9332,9 +9373,11 @@ def api_get_articles(source: str = Query("ALL"), min_date: str = Query(""), scop
     if scope_id and scope_id != "SCOPE_ALL" and arts:
         try:
             from wizard_api_service import compute_scope_relevance
-            scoped = [a for a in arts if compute_scope_relevance(scope_id, a.get("title", ""), a.get("content", "")) >= 20]
-            if scoped:
-                arts = scoped
+            arts = [
+                a for a in arts
+                if a.get("source") == "OSV.dev"
+                or compute_scope_relevance(scope_id, a.get("title", ""), a.get("content", ""), source=a.get("source", "")) >= 20
+            ]
         except Exception:
             pass
     return arts
@@ -11623,9 +11666,34 @@ class ServerAutonomousDaemon:
                     if db_path.exists():
                         with sqlite3.connect(db_path) as conn:
                             conn.row_factory = sqlite3.Row
-                            pending_row = conn.execute(
-                                "SELECT article_id, source_name, title, content FROM articles_archive WHERE status = 'pending' ORDER BY sort_ts DESC LIMIT 1"
-                            ).fetchone()
+                            pending_rows = conn.execute(
+                                "SELECT article_id, source_name, title, content, sort_ts FROM articles_archive WHERE status = 'pending' ORDER BY sort_ts DESC LIMIT 300"
+                            ).fetchall()
+
+                        pending_row = None
+                        if pending_rows:
+                            active_sc, _active_tp = _get_active_project_scope()
+                            try:
+                                from wizard_api_service import compute_scope_relevance
+                            except Exception:
+                                compute_scope_relevance = None
+                            eligible = []
+                            for r in pending_rows:
+                                r_src = r["source_name"] or ""
+                                r_title = r["title"] or ""
+                                r_content = r["content"] or ""
+                                if active_sc and active_sc != "SCOPE_ALL" and compute_scope_relevance is not None:
+                                    rel = 100 if r_src == "OSV.dev" else compute_scope_relevance(active_sc, r_title, r_content, source=r_src)
+                                    if rel < 20:
+                                        continue
+                                else:
+                                    rel = 50
+                                src_prio = 3 if r_src == "OSV.dev" else (2 if r_src in ("GitHub Advisory", "NVD NIST", "Exploit-DB") else 1)
+                                is_recent_2026 = 1 if (str(r["sort_ts"] or "") >= "2026-01-01" or "CVE-2026-" in r_title.upper()) else 0
+                                eligible.append(((src_prio, is_recent_2026, rel, str(r["sort_ts"] or "")), r))
+                            if eligible:
+                                eligible.sort(key=lambda x: x[0], reverse=True)
+                                pending_row = eligible[0][1]
 
                         if pending_row:
                             art_id = pending_row["article_id"]

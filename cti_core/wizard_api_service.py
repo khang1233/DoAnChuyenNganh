@@ -318,7 +318,16 @@ def evaluate_article_stack_match(
     - STACK_ONLY (Vàng): Bài báo chỉ nhắc tên ngôn ngữ / framework mà không khớp phiên bản cụ thể.
     - NONE: Không liên quan.
     """
-    hay = f"{title or ''}\n{content or ''}".lower()
+    # Strip URLs trước khi dò stack để tránh slug/link như taskweavers-node-js-intrusion-chain gây khớp giả
+    clean_title = re.sub(r"https?://\S+", " ", title or "")
+    clean_content = re.sub(r"https?://\S+", " ", content or "")
+    # Với STACK_ONLY (vàng), chỉ đối chiếu trên tiêu đề + dòng khai báo gói phụ thuộc/OSV/GHSA (không dò lan man trong thân bài essay)
+    pkg_header_lines = [
+        ln for ln in clean_content.splitlines()[:12]
+        if any(k in ln.lower() for k in ("gói phụ thuộc", "gói bị ảnh hưởng", "osv:", "affected package", "package:"))
+    ]
+    title_pkg_hay = (clean_title + "\n" + "\n".join(pkg_header_lines)).lower()
+    hay = f"{clean_title}\n{clean_content}".lower()
     rt_versions: Dict[str, str] = {}
     for k, v in (runtime_versions or {}).items():
         clean_k = re.sub(r"\s+runtime$", "", str(k), flags=re.IGNORECASE).strip()
@@ -334,17 +343,23 @@ def evaluate_article_stack_match(
         if label in seen_labels:
             continue
         in_project = label.lower() in tech_hay or any(
-            re.search(r"\b" + re.escape(a) + r"\b", tech_hay) for a in aliases
+            re.search(r"(?<![a-z0-9])" + re.escape(a) + r"(?![a-z0-9])", tech_hay) for a in aliases
         )
         if not in_project:
             continue
 
+        # Chỉ chấp nhận match nếu công nghệ xuất hiện rõ trong tiêu đề hoặc header gói phụ thuộc
+        primary_hit_positions: List[int] = []
+        for alias in aliases:
+            for m in re.finditer(r"(?<![a-z0-9])" + re.escape(alias) + r"(?![a-z0-9])", title_pkg_hay, flags=re.IGNORECASE):
+                primary_hit_positions.append(m.start())
+        if not primary_hit_positions:
+            continue
+
         hit_positions: List[int] = []
         for alias in aliases:
-            for m in re.finditer(r"\b" + re.escape(alias) + r"\b", hay, flags=re.IGNORECASE):
+            for m in re.finditer(r"(?<![a-z0-9])" + re.escape(alias) + r"(?![a-z0-9])", hay, flags=re.IGNORECASE):
                 hit_positions.append(m.start())
-        if not hit_positions:
-            continue
 
         seen_labels.add(label)
         proj_ver_str = rt_versions.get(label, "")
@@ -854,101 +869,163 @@ def wizard_scan_project(target: str = "", clone_url: str = "", model_name: Optio
         "keywords": profile["keywords"][:6]
     }
 
-def compute_scope_relevance(scope_id: str, title: str, content: str) -> int:
-    """Tính toán điểm tương quan chuyên sâu của bài báo CTI với Phân hệ Phòng thủ (Scope)."""
-    t = (title or "").lower()
-    c = (content or "").lower()
+def _has_term(text: str, term: str) -> bool:
+    """So khớp ranh giới từ nghiêm ngặt (tránh 'api' khớp 'rapid', 'react' khớp 'reaction', 'rce' khớp 'source')."""
+    if not text or not term:
+        return False
+    return bool(re.search(r"(?<![a-z0-9])" + re.escape(term.lower()) + r"(?![a-z0-9])", text.lower()))
+
+
+_SCOPE_A_APP_TERMS: List[str] = [
+    "express", "socket.io", "socketio", "react", "vite", "next.js", "nextjs", "nuxt", "vue", "vue.js",
+    "node.js", "nodejs", "npm", "pypi", "python", "fastapi", "django", "flask", "starlette", "uvicorn",
+    "requests", "aiohttp", "urllib3", "cryptography", "openssl", "tls", "jwt", "oauth", "oidc", "saml",
+    "graphql", "cors", "csrf", "ssrf", "xss", "sqli", "sql injection", "ssti", "xxe", "deserialization",
+    "rest api", "web api", "webhook", "websocket", "http server", "reverse proxy", "litellm", "grafana",
+    "openclaw", "apache", "nginx", "tomcat", "jetty", "php", "laravel", "spring", "rails", "handlebars",
+    "axios", "lodash", "webpack", "rollup", "esbuild", "nodemon", "mailparser", "smtp-server", "ssh2",
+]
+
+_SCOPE_A_PERIMETER_TERMS: List[str] = [
+    "vcenter", "vmware", "esxi", "barracuda", "fortinet", "fortigate", "fortiweb", "fortianalyzer",
+    "fortimanager", "fortimail", "pan-os", "palo alto", "sonicwall", "mitel", "micollab", "mivoice",
+    "f5", "big-ip", "citrix", "netscaler", "ivanti", "pulse secure", "cisco", "juniper", "exchange",
+    "sap", "sharepoint", "drupal", "typo3", "wordpress", "magento", "adobe commerce", "vbulletin",
+    "confluence", "jira", "hfs", "monai", "simplehelp", "check point", "appliance",
+    "firewall", "vpn", "router", "email security gateway", "microsoft iis", "asp.net", ".net framework",
+    "azure api management", "azure apim", "zyxel", "netgear", "d-link", "mikrotik", "ubiquiti",
+    "beyondtrust", "servicenow", "roundcube", "zimbra", "owncloud", "nextcloud", "gitlab", "jenkins",
+    "splunk", "qradar", "siem", "edr",
+]
+
+_SCOPE_A_NOISE_TERMS: List[str] = [
+    "mailbird", "iphone", "ipad", "ios", "macos", "safari", "android", "whatsapp", "chromium",
+    "chrome", "firefox", "outlook", "windows kernel", "linux kernel", "anthropic", "openai launch",
+    "siem operations", "threat intelligence report", "weekly report", "rebuild the planet",
+    "silver fox", "rekoobe", "vishing", "phishing kit", "demon cookies", "spyware", "stalkerware",
+    "infostealer", "ransomware", "data breach", "banker", "ai models with stronger", "ai guardrails",
+    "blinding llm agents", "offensive cyber", "bitcoin", "ethereum", "blockchain", "cryptocurrency",
+]
+
+
+def classify_scope_a_tier(source: str, title: str, content: str) -> str:
+    """Phân tầng bài báo/CVE cho Scope A (Web & API App Stack):
+    - APP_STACK: Khớp trực tiếp thư viện dự án (OSV.dev) hoặc hệ sinh thái/cơ chế Web/API/Framework.
+    - PERIMETER_ONLY: Thiết bị biên / hạ tầng / CMS doanh nghiệp (dành cho SOC/Perimeter, không đẩy vào queue Scope A).
+    - OUT_OF_SCOPE_APP: Tin desktop/mobile/opinion/SIEM ops/nhiễu không liên quan Scope A.
+    """
+    src = (source or "").strip()
+    t = re.sub(r"https?://\S+", " ", (title or "")).lower()
+    head = re.sub(r"https?://\S+", " ", (content or "")[:600]).lower()
+
+    if src == "OSV.dev":
+        return "APP_STACK"
+
+    if any(_has_term(t, kw) for kw in _SCOPE_A_NOISE_TERMS):
+        # Ngoại lệ duy nhất: nếu tiêu đề rõ ràng về lỗ hổng thư viện npm/PyPI/JS/API
+        if not any(_has_term(t, ak) for ak in ("npm", "pypi", "express", "socket.io", "react", "vite", "aiohttp", "requests", "next.js", "fastapi", "django", "flask", "litellm")):
+            return "OUT_OF_SCOPE_APP"
+
+    if src == "GitHub Advisory":
+        return "APP_STACK"
+
+    if src == "Exploit-DB" and ("[webapps]" in t or any(_has_term(t, kw) for kw in _SCOPE_A_APP_TERMS)):
+        if not any(_has_term(t, pk) for pk in _SCOPE_A_PERIMETER_TERMS):
+            return "APP_STACK"
+
+    is_perimeter = any(_has_term(t, kw) for kw in _SCOPE_A_PERIMETER_TERMS)
+    has_app_title = any(_has_term(t, kw) for kw in _SCOPE_A_APP_TERMS)
+
+    if has_app_title and not is_perimeter:
+        return "APP_STACK"
+    if is_perimeter:
+        return "PERIMETER_ONLY"
+
+    # Kiểm tra chặt: nếu bài có cụm 'supply chain' hoặc 'dependency' kèm npm/pypi/javascript ở đầu bài
+    if any(_has_term(t, kw) for kw in ("supply chain", "supply-chain", "dependency", "package", "cdn")) and any(
+        _has_term(t + " " + head, kw) for kw in ("npm", "pypi", "javascript", "node.js", "python", "react")
+    ):
+        return "APP_STACK"
+
+    return "OUT_OF_SCOPE_APP"
+
+
+def compute_scope_relevance(scope_id: str, title: str, content: str, source: str = "") -> int:
+    """Tính toán điểm tương quan nghiêm ngặt bằng word-boundary (loại bỏ hoàn toàn dương tính giả 'cve-'+'vulnerability')."""
+    t = re.sub(r"https?://\S+", " ", (title or "")).lower()
+    c = re.sub(r"https?://\S+", " ", (content or "")).lower()
     score = 0
 
     if scope_id == "SCOPE_WEB":
-        primary_techs = [
-            "php", "laravel", "magento", "wordpress", "drupal", "joomla", "typo3", "vbulletin",
-            "apache", "nginx", "iis", "tomcat", "jetty", "confluence", "sharepoint",
-            "sql", "mysql", "postgres", "sqlite", "injection", "sqli",
-            "rce", "xss", "ssrf", "csrf", "ssti", "xxe", "web shell", "webshell", "file upload",
-            "path traversal", "directory traversal", "authentication bypass", "command injection",
-            "deserialization", "struts", "roller", "fastapi", "django", "flask", "spring", "rails",
-            "express", "nodejs", "node.js", "javascript", "next.js", "nextjs", "react", "graphql",
-            "oauth", "oidc", "jwt", "saml", "rest api", "api", "mail"
-        ]
-        for tech in primary_techs:
-            if tech in t:
-                score += 35
-        if any(w in t for w in ["web", "api", "http", "server", "flaw", "bypass", "vulnerability"]):
+        tier = classify_scope_a_tier(source, title, content)
+        if source == "OSV.dev":
+            return 100
+        if tier == "OUT_OF_SCOPE_APP":
+            return 0
+        if tier == "PERIMETER_ONLY":
+            # Giữ mức điểm dưới ngưỡng 20 cho Scope A (không làm bẩn queue/report app stack), vẫn xem được ở view SOC/KEV
+            return 10
+        # tier == APP_STACK
+        score = 45
+        for tech in _SCOPE_A_APP_TERMS:
+            if _has_term(t, tech):
+                score += 12
+        if source == "GitHub Advisory":
+            score += 20
+        if re.search(r"\b(?:remote code execution|rce|ssrf|sqli|sql injection|xss|auth(?:entication)? bypass|deserialization|path traversal)\b", t):
             score += 15
-        if any(w in t for w in ["remote code execution", "remote code", "cvss 10", "cvss 9", "zero-day", "unauthenticated"]):
-            score += 25
-        if "cve-" in t:
-            score += 15
-        for tech in primary_techs:
-            if tech in c:
-                score += 2
-        non_web = [
-            "ransomware", "consulting", "banker", "trojan", "stealer",
-            "espionage", "firmware", "uefi", "bios", "infostealer"
-        ]
-        has_web_title = any(w in t for w in [
-            "web", "php", "sql", "apache", "nginx", "laravel", "wordpress",
-            "magento", "xss", "ssrf", "injection", "rce", "upload", "deserialization", "shell"
-        ])
-        if not has_web_title and any(p in t for p in non_web):
-            score -= 60
+        return min(score, 100)
 
     elif scope_id == "SCOPE_NETWORK":
         net_techs = [
             "botnet", "mirai", "c2", "command and control", "ddos", "firewall",
-            "router", "vpn", "fortinet", "ivanti", "pfsense", "cisco", "dns",
-            "proxy", "traffic", "network", "suricata", "snort", "packet"
+            "router", "vpn", "fortinet", "fortigate", "fortiweb", "fortianalyzer", "pan-os",
+            "sonicwall", "barracuda", "vcenter", "vmware", "mitel", "f5", "citrix",
+            "ivanti", "pfsense", "cisco", "dns", "proxy", "traffic", "network", "suricata", "snort", "packet",
         ]
         for tech in net_techs:
-            if tech in t:
+            if _has_term(t, tech):
                 score += 35
-        if any(w in t for w in ["zero-day", "unauthenticated", "rce", "exploit", "bypass"]):
-            score += 25
-        if "cve-" in t:
+        if any(_has_term(t, w) for w in ("zero-day", "unauthenticated", "rce", "exploit", "bypass")):
             score += 15
         for tech in net_techs:
-            if tech in c:
+            if _has_term(c, tech):
                 score += 2
 
     elif scope_id == "SCOPE_ENDPOINT":
         host_techs = [
             "ransomware", "webshell", "credential dumping", "mimikatz", "sysmon",
             "privilege escalation", "active directory", "edr", "lsass", "defender",
-            "stealer", "trojan", "malware", "persistence", "registry", "powershell"
+            "stealer", "trojan", "malware", "persistence", "registry", "powershell", "mailbird",
         ]
         for tech in host_techs:
-            if tech in t:
+            if _has_term(t, tech):
                 score += 35
-        if any(w in t for w in ["privilege", "persistence", "execution", "bypass", "stealer"]):
-            score += 20
-        if "cve-" in t:
+        if any(_has_term(t, w) for w in ("privilege", "persistence", "execution", "bypass", "stealer")):
             score += 15
         for tech in host_techs:
-            if tech in c:
+            if _has_term(c, tech):
                 score += 2
 
     elif scope_id == "SCOPE_HARDWARE":
         hw_techs = [
             "firmware", "uefi", "bios", "microcode", "bmc", "ics", "scada",
-            "plc", "hardware", "chipset", "embedded", "iot"
+            "plc", "hardware", "chipset", "embedded", "iot",
         ]
         for tech in hw_techs:
-            if tech in t:
+            if _has_term(t, tech):
                 score += 35
-        if "cve-" in t:
-            score += 15
         for tech in hw_techs:
-            if tech in c:
+            if _has_term(c, tech):
                 score += 2
     elif "," in (scope_id or ""):
         sub_scopes = [s.strip() for s in scope_id.split(",") if s.strip() and s.strip() != scope_id]
         if sub_scopes:
-            return max(compute_scope_relevance(sub, title, content) for sub in sub_scopes)
+            return max(compute_scope_relevance(sub, title, content, source=source) for sub in sub_scopes)
         score = 50
     else:
         score = 50
-        if any(w in t for w in ["rce", "remote code", "zero-day", "cvss 10", "critical"]):
+        if any(_has_term(t, w) for w in ("rce", "remote code", "zero-day", "cvss 10", "critical")):
             score += 30
         if "cve-" in t:
             score += 20

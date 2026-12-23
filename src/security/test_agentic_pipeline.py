@@ -979,3 +979,42 @@ def test_detect_project_deps_for_osv_reads_npm_and_pypi():
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
+
+def test_scope_a_tier_blocks_perimeter_and_noise():
+    import wizard_api_service as w
+
+    assert w.classify_scope_a_tier("OSV.dev", "[CVE-2026-128127] aiohttp@3.9.0", "") == "APP_STACK"
+    assert w.compute_scope_relevance("SCOPE_WEB", "[CVE-2026-128127] aiohttp@3.9.0", "", source="OSV.dev") == 100
+    assert w.classify_scope_a_tier("CISA US Gov", "[CVE-2026-140097] Vite Improper Encoding", "") == "APP_STACK"
+    assert w.compute_scope_relevance("SCOPE_WEB", "[CVE-2026-140097] Vite Improper Encoding", "", source="CISA US Gov") >= 45
+    assert w.classify_scope_a_tier("TheHackerNews", "Critical LiteLLM Proxy Flaws Enable Admin Takeover", "") == "APP_STACK"
+
+    # Tầng biên / thiết bị SOC -> không được lọt vào queue Scope A (>= 20)
+    for title in (
+        "[CVE-2026-146879] Mitel MiCollab Use of Hard-coded Credentials Vulnerability",
+        "[CVE-2026-147577] Fortinet FortiAnalyzer Improper Authentication Vulnerability",
+        "Hackers Exploit Critical Barracuda Flaw to Hijack Email Security Gateways",
+        "[CVE-2026-154269] Drupal Core Missing Authorization Vulnerability",
+    ):
+        assert w.classify_scope_a_tier("CISA US Gov", title, "") == "PERIMETER_ONLY", title
+        assert w.compute_scope_relevance("SCOPE_WEB", title, "", source="CISA US Gov") < 20, title
+
+    # Lạc đề rõ rệt -> 0 điểm
+    for title, body in (
+        ("Rebuild the planet", "This week, Node.js 20 and 17 old Java apps were discussed."),
+        ("AI-Generated Attack on Bitcoin and Ethereum Cryptography", "Crypto research post."),
+        ("Malware Found in Official Mailbird Email Client Installers", "Desktop mail client."),
+        ("Apple Patches iPhone Zero-Day Vulnerability", "iOS security update."),
+    ):
+        assert w.classify_scope_a_tier("TheHackerNews", title, body) == "OUT_OF_SCOPE_APP", title
+        assert w.compute_scope_relevance("SCOPE_WEB", title, body, source="TheHackerNews") == 0, title
+
+    # Stack matcher không khớp giả từ thân bài essay hoặc slug URL
+    m_essay = w.evaluate_article_stack_match(
+        "Rebuild the planet",
+        "This week, Node.js 20 and old Java apps were ported. See https://example.com/node-js-react-express-guide",
+        ["Node.js", "React", "Express"],
+        {"Node.js": "20.11.0", "React": "19.2.8", "Express": "4.21.0"},
+    )
+    assert m_essay["match_level"] == "NONE"
+
