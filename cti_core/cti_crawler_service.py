@@ -506,24 +506,61 @@ def _fetch_osv_for_project(project_path: str, since_date: str = "", max_vulns: i
                 data = dr.json()
                 pub = (data.get("published") or data.get("modified") or "")[:19].replace("T", " ")
                 eco, pkg_name, pkg_ver = hit_map[vid]
-                aliases = data.get("aliases") or []
-                cve_id = next((a.upper() for a in aliases if str(a).upper().startswith("CVE-")), "")
+                aliases = [str(a).strip() for a in (data.get("aliases") or []) if str(a).strip()]
+                cve_id = next((a.upper() for a in aliases if a.upper().startswith("CVE-")), "")
                 tag = cve_id or vid
                 summary = (data.get("summary") or f"Vulnerability in {pkg_name} {pkg_ver}").strip()
                 details = (data.get("details") or "").strip()
+                db_spec = data.get("database_specific") or {}
+                sev_label = str(db_spec.get("severity") or "").upper()
+                cwe_ids = [str(c).strip() for c in (db_spec.get("cwe_ids") or []) if str(c).strip()]
+                cvss_lines = [
+                    f"{sv.get('type')}: {sv.get('score')}"
+                    for sv in (data.get("severity") or [])
+                    if sv.get("type") and sv.get("score")
+                ]
+                modified = (data.get("modified") or "")[:19].replace("T", " ")
+                affected_ranges: List[str] = []
                 fixed_vers: List[str] = []
                 for aff in (data.get("affected") or []):
                     for rng in (aff.get("ranges") or []):
+                        intro_v = ""
+                        fix_v = ""
                         for ev in (rng.get("events") or []):
+                            if ev.get("introduced") is not None and not intro_v:
+                                intro_v = str(ev["introduced"])
                             if ev.get("fixed"):
-                                fixed_vers.append(str(ev["fixed"]))
-                refs = [rf.get("url") for rf in (data.get("references") or []) if rf.get("url")][:8]
+                                fv = str(ev["fixed"])
+                                fixed_vers.append(fv)
+                                if not fix_v:
+                                    fix_v = fv
+                        if intro_v or fix_v:
+                            rng_txt = (f">= {intro_v}" if intro_v else "") + (f", < {fix_v}" if fix_v else "")
+                            rng_txt = rng_txt.lstrip(", ").strip()
+                            if rng_txt and rng_txt not in affected_ranges:
+                                affected_ranges.append(rng_txt)
+                refs = [rf.get("url") for rf in (data.get("references") or []) if rf.get("url")][:12]
+                header_meta = [f"{tag} (OSV: {vid}) — Gói phụ thuộc trong dự án: {eco} {pkg_name}@{pkg_ver}"]
+                if sev_label:
+                    header_meta.append(f"Mức độ: {sev_label}")
+                if cwe_ids:
+                    header_meta.append("CWE: " + ", ".join(dict.fromkeys(cwe_ids)))
+                if aliases:
+                    header_meta.append("Aliases: " + ", ".join(dict.fromkeys(aliases)))
+                if modified:
+                    header_meta.append(f"Cập nhật: {modified} UTC")
                 lines = [
-                    f"{tag} (OSV: {vid}) — Gói phụ thuộc trong dự án: {eco} {pkg_name}@{pkg_ver}",
+                    " | ".join(header_meta[:3]),
                     summary,
                 ]
+                if len(header_meta) > 3:
+                    lines.insert(1, " | ".join(header_meta[3:]))
+                if cvss_lines:
+                    lines.append("CVSS:\n" + "\n".join(f"- {cl}" for cl in cvss_lines))
                 if details:
                     lines.append(details[:4000])
+                if affected_ranges:
+                    lines.append("Dải phiên bản bị ảnh hưởng: " + "; ".join(affected_ranges[:6]))
                 if fixed_vers:
                     lines.append("Phiên bản đã vá (fixed): " + ", ".join(dict.fromkeys(fixed_vers[:6])))
                 if refs:
