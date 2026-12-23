@@ -1018,3 +1018,37 @@ def test_scope_a_tier_blocks_perimeter_and_noise():
     )
     assert m_essay["match_level"] == "NONE"
 
+
+def test_orphan_rule_blocked_and_zero_db_trust_score_is_none(monkeypatch):
+    import sqlite3
+    import cti_crawler_service
+    import live_dashboard_app
+
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        sb = tmp / "sb"
+        sb.mkdir()
+        db_file = sb / "cti_multi_source_archive.sqlite"
+        with sqlite3.connect(db_file) as conn:
+            conn.execute("CREATE TABLE articles_archive (article_id TEXT PRIMARY KEY, status TEXT)")
+            conn.execute("CREATE TABLE ioc_knowledge_base (ioc_value TEXT, is_malicious INTEGER)")
+            conn.execute("CREATE TABLE learned_skill_rules (rule_id INTEGER PRIMARY KEY AUTOINCREMENT, article_id TEXT UNIQUE, article_title TEXT, source_name TEXT, model_used TEXT, is_ai_generated INTEGER, attack_type TEXT, mitre_technique TEXT, affected_components TEXT, exploit_mechanism TEXT, code_audit_rules_json TEXT, remediation_steps_json TEXT, secure_code_guidance TEXT, verification_check TEXT, cves_json TEXT, raw_llm_output TEXT, created_at_utc TEXT)")
+            conn.commit()
+
+        # Bài ghsa-ghost không còn trong articles_archive (giả lập Reset giữa lúc Ollama chạy) -> KHÔNG được lưu mồ côi
+        cti_crawler_service.save_learned_skill_rule_to_db(
+            {"article_id": "ghsa-ghost", "article_title": "Ghost after reset", "is_ai_generated": True},
+            db_path=db_file,
+        )
+        with sqlite3.connect(db_file) as conn:
+            assert conn.execute("SELECT COUNT(*) FROM learned_skill_rules").fetchone()[0] == 0
+
+        # DB rỗng (0 completed) -> trust_score bắt buộc là None (không lấy số cũ từ repo skills/)
+        monkeypatch.setattr(live_dashboard_app, "SANDBOX_DIR", sb)
+        kpi = live_dashboard_app.api_get_kpi_summary()
+        assert kpi["total_articles"] == 0
+        assert kpi["total_rules_count"] == 0
+        assert kpi["trust_score"] is None
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+

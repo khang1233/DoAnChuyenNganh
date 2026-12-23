@@ -9768,6 +9768,14 @@ def api_clear_database_zero_db():
             except Exception:
                 pass
             conn.commit()
+        try:
+            server_daemon.auto_scan_enabled = False
+            server_daemon.auto_queue_enabled = False
+            server_daemon.active_article_id = ""
+            server_daemon.active_article_title = ""
+            server_daemon.is_processing_queue = False
+        except Exception:
+            pass
         return {
             "status": "success",
             "message": "Đã đưa kho SQLite về trạng thái trống 0 bài báo (Zero-DB Mode).",
@@ -12041,6 +12049,9 @@ def api_reset_project(req: TargetRequest):
     try:
         server_daemon.auto_scan_enabled = False
         server_daemon.auto_queue_enabled = False
+        server_daemon.active_article_id = ""
+        server_daemon.active_article_title = ""
+        server_daemon.is_processing_queue = False
         server_daemon.next_scan_time = time.time() + server_daemon.scan_interval_sec
     except Exception:
         pass
@@ -12278,7 +12289,7 @@ def api_get_kpi_summary():
             pass
 
     trust_score = None
-    if ACTIVE_TARGET_PROJECT:
+    if completed_articles > 0 and ACTIVE_TARGET_PROJECT:
         proj_p = Path(ACTIVE_TARGET_PROJECT)
         for cand in [
             proj_p / "defense_skills",

@@ -2222,6 +2222,17 @@ def save_learned_skill_rule_to_db(rule: Dict[str, Any], db_path: Optional[Path] 
     cves = rule.get("cves") or []
 
     with sqlite3.connect(target_db) as conn:
+        # Chặn ghi mồ côi khi người dùng vừa bấm Reset / Zero-DB lúc Ollama đang chạy dở bài cũ
+        if art_id and not art_id.startswith("title-"):
+            has_art_tbl = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='articles_archive'"
+            ).fetchone()
+            if has_art_tbl:
+                still_exists = conn.execute(
+                    "SELECT 1 FROM articles_archive WHERE article_id = ?", (art_id,)
+                ).fetchone()
+                if not still_exists:
+                    return
         conn.execute(
             """
             INSERT INTO learned_skill_rules (
