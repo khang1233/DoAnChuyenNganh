@@ -31,6 +31,16 @@ import uvicorn
 
 import os
 
+# Windows console mac dinh cp1252 se crash (UnicodeEncodeError) khi in tieng Viet co dau.
+# Ep stdout/stderr sang UTF-8 (errors='replace' de khong bao gio crash), va lan PYTHONUTF8=1
+# cho moi tien trinh con duoc spawn ve sau.
+os.environ.setdefault("PYTHONUTF8", "1")
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 SANDBOX_DIR = Path(__file__).resolve().parent
 ROOT_PROJECT_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = ROOT_PROJECT_DIR / "ai-devsecops-agent"
@@ -10931,7 +10941,7 @@ def api_system_browse_folder(initial: str = ""):
         cmd = [sys.executable, script_path]
         if initial and os.path.exists(initial):
             cmd.append(initial)
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=120, creationflags=0x08000000 if os.name == "nt" else 0)
+        res = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=120, creationflags=0x08000000 if os.name == "nt" else 0)
         selected = res.stdout.strip()
         if selected and os.path.exists(selected):
             return {"status": "success", "path": selected.replace("\\", "/")}

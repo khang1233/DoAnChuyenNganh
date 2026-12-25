@@ -24,6 +24,14 @@ import time
 from pathlib import Path
 from datetime import datetime, timedelta
 
+# Windows console cp1252: ep stdout/stderr sang UTF-8 de in tieng Viet khong crash
+os.environ.setdefault("PYTHONUTF8", "1")
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 ROOT_DIR = Path(__file__).resolve().parent
 SANDBOX_DIR = ROOT_DIR / "cti_core"
 DB_PATH = SANDBOX_DIR / "cti_multi_source_archive.sqlite"
@@ -339,6 +347,7 @@ def synthesize_and_deploy_skill(target_path: Path, scope_id: str, article_id: st
         detected_techs=detected_techs,
         output_root=SKILLS_DIR,
         runtime_versions=runtime_versions,
+        article_id=article_id,
     )
     print(f"[+] Đã đóng gói thành công Master Skill Bundle: {bundle_path.name}")
 
@@ -370,7 +379,7 @@ def synthesize_and_deploy_skill(target_path: Path, scope_id: str, article_id: st
             shutil.copytree(cve_bundle, cve_dest)
             print(f"    -> Đã nạp bổ trợ Micro-Skill chuyên sâu: defense_skills/{cve_bundle.name}")
         except Exception as e:
-            pass
+            print(f"    [-] Lỗi khi sinh Micro-Skill chuyên sâu: {e}")
 
     # Pha 5: Tạo kịch bản hành động hậu kỹ năng (Post-Skill Action SOP)
     guide_file = target_path / "AGENT_REMEDIATION_GUIDE.md"

@@ -91,13 +91,13 @@ def calculate_cti_trust_framework(
 
     # 1. Điểm uy tín nguồn (S_Authority)
     src_lower = source_name.lower()
-    if any(k in src_lower for k in ["cisa", "us gov", "cert"]):
+    if any(k in src_lower for k in ["cisa", "us gov", "cert", "nvd", "nist"]):
         s_auth = 100.0
-        auth_badge = "CHÍNH PHỦ / CISA KEV (TIÊU CHUẨN CAO NHẤT)"
-    elif any(k in src_lower for k in ["kaspersky", "sentinelone", "check point", "dfir", "virustotal", "abuseipdb", "snort"]):
+        auth_badge = "CHÍNH PHỦ / CISA KEV / NVD NIST (TIÊU CHUẨN CAO NHẤT)"
+    elif any(k in src_lower for k in ["kaspersky", "sentinelone", "check point", "dfir", "virustotal", "abuseipdb", "snort", "github advisory", "ghsa", "osv"]):
         s_auth = 94.0
-        auth_badge = "HÃNG BẢO MẬT & THREAT INTEL HÀNG ĐẦU (TIÊU CHUẨN SOC)"
-    elif any(k in src_lower for k in ["hackernews", "bleeping", "securityweek"]):
+        auth_badge = "HÃNG BẢO MẬT & CSDL LỖ HỔNG HÀNG ĐẦU (TIÊU CHUẨN SOC)"
+    elif any(k in src_lower for k in ["hackernews", "bleeping", "securityweek", "exploit-db"]):
         s_auth = 88.0
         auth_badge = "BÁO CHÍ AN NINH MẠNG QUỐC TẾ UY TÍN"
     else:
@@ -144,8 +144,17 @@ def calculate_cti_trust_framework(
             return str(getattr(item, "vt_ratio", ""))
         return ""
 
+    def _is_positive_vt(vt_str: str) -> bool:
+        s = (vt_str or "").strip()
+        if not s or s.upper() in ("N/A", "NONE"):
+            return False
+        m_ratio = re.match(r"^(\d+)\s*/\s*(\d+)", s)
+        if m_ratio:
+            return int(m_ratio.group(1)) > 0
+        return "confirmed" in s.lower() or "malicious" in s.lower()
+
     verified_iocs = [x for x in iocs_list if _get_score(x) >= 80 or _is_mal(x)]
-    has_vt = any(_get_vt(x) and _get_vt(x) != "0/92" for x in iocs_list)
+    has_vt = any(_is_positive_vt(_get_vt(x)) for x in iocs_list)
     has_cve = any(_get_type(x) == "CVE" or "cve" in _get_val(x).lower() for x in iocs_list)
 
     c1_ok = len(verified_iocs) >= 3

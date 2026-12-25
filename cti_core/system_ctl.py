@@ -19,6 +19,14 @@ import json
 import urllib.parse
 from pathlib import Path
 
+# Windows console cp1252: ep stdout/stderr sang UTF-8 de in tieng Viet khong crash
+os.environ.setdefault("PYTHONUTF8", "1")
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 ROOT_DIR = Path(__file__).resolve().parents[1]
 SANDBOX_DIR = ROOT_DIR / "cti_core"
 APP_FILE = SANDBOX_DIR / "live_dashboard_app.py"
@@ -344,9 +352,12 @@ def main():
         return
 
     # Kiểm tra cờ tham số dòng lệnh nếu gọi từ CLI
-    if len(sys.argv) > 1 and sys.argv[1].lower() in ("stop", "status", "restart"):
+    if len(sys.argv) > 1 and sys.argv[1].lower() in ("start", "bat", "khoi-dong", "stop", "status", "restart"):
         cmd = sys.argv[1].lower()
-        if cmd == "stop":
+        if cmd in ("start", "bat", "khoi-dong"):
+            start_system(target_dir)
+            return
+        elif cmd == "stop":
             stop_system()
             return
         elif cmd == "status":

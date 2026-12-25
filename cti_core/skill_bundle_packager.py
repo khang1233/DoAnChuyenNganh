@@ -319,6 +319,7 @@ def package_master_scope_skill(
     detected_techs: list = None,
     output_root: Path = SKILLS_OUTPUT_DIR,
     runtime_versions: Optional[Dict[str, str]] = None,
+    article_id: Optional[str] = None,
 ) -> Path:
     """
     Sinh Gói Kỹ Năng Phòng Thủ Tác Tử Sống (Living Master Scope Defense Skill Package).
@@ -386,7 +387,28 @@ def package_master_scope_skill(
         for m in matches:
             all_cves.add(m.upper())
 
-    cve_list = sorted(list(all_cves))[:16]
+    # Ưu tiên CVE của bài báo đang bảo vệ (article_id), sau đó đến CVE mới nhất trước
+    priority_cves = []
+    if article_id:
+        try:
+            with sqlite3.connect(DB_PATH) as conn:
+                art_row = conn.execute(
+                    "SELECT content FROM articles_archive WHERE article_id = ?", (article_id,)
+                ).fetchone()
+            if art_row and art_row[0]:
+                priority_cves = [m.upper() for m in re.findall(r"CVE-\d{4}-\d{4,7}", art_row[0], re.IGNORECASE)]
+        except Exception:
+            priority_cves = []
+
+    def _cve_recency_key(cve_str):
+        m = re.match(r"CVE-(\d{4})-(\d+)", cve_str or "")
+        return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+
+    ordered_cves = list(dict.fromkeys(priority_cves))
+    for cv in sorted(all_cves, key=_cve_recency_key, reverse=True):
+        if cv not in ordered_cves:
+            ordered_cves.append(cv)
+    cve_list = ordered_cves[:16]
     top_cve_str = ", ".join(cve_list[:4]) if cve_list else "OWASP Multi-Vector"
     
     # 2. Định danh thư mục Skill Tổng
@@ -461,8 +483,11 @@ def run_probe(base_url: str):
             with urllib.request.urlopen(req, timeout=4) as res:
                 code = res.status
                 body = res.read().decode("utf-8", errors="ignore")
-                if vec.get("expected_blocked") and code == 200 and ("root:" in body or "uid=" in body or "syntax" in body.lower()):
-                    print(f"      [!] PHÁT HIỆN ĐIỂM YẾU (VULNERABLE): Server trả về HTTP 200 với dữ liệu nhạy cảm.")
+                if vec.get("expected_blocked") and code == 200:
+                    if "root:" in body or "uid=" in body or "syntax" in body.lower():
+                        print(f"      [!] PHÁT HIỆN ĐIỂM YẾU (VULNERABLE): Server trả về HTTP 200 với dữ liệu nhạy cảm.")
+                    else:
+                        print(f"      [!] CHƯA ĐƯỢC CHẶN (NOT BLOCKED): Server trả về HTTP 200 thay vì chặn vector {{vec['name']}}.")
                 else:
                     print(f"      [+] AN TOÀN: Server phản hồi HTTP {{code}} (Dữ liệu được kiểm soát).")
                     passed_count += 1

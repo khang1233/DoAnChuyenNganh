@@ -84,7 +84,7 @@ def detect_hardware_profile() -> Dict[str, Any]:
     try:
         nv = subprocess.run(
             ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=2,
+            capture_output=True, text=True, errors="replace", timeout=2,
             creationflags=_NO_WINDOW_FLAGS,
         )
         if nv.returncode == 0 and nv.stdout.strip():
@@ -113,7 +113,7 @@ def detect_hardware_profile() -> Dict[str, Any]:
             cmd = 'Get-CimInstance Win32_VideoController | Select-Object -Property Name, AdapterRAM | ConvertTo-Json'
             ps = subprocess.run(
                 ["powershell", "-NoProfile", "-Command", cmd],
-                capture_output=True, text=True, timeout=3,
+                capture_output=True, text=True, errors="replace", timeout=3,
                 creationflags=_NO_WINDOW_FLAGS,
             )
             if ps.returncode == 0 and ps.stdout.strip():

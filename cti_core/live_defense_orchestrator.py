@@ -149,7 +149,11 @@ class LiveDefenseOrchestrator:
             "",
             "# Quy tắc chặn SQL Injection cơ bản:",
             'SecRule ARGS|REQUEST_BODY "@rx (?:union\\s+all\\s+select|select\\s+.*\\s+from\\s+information_schema|or\\s+1\\s*=\\s*1)" \\\n'
-            '    "id:9309999,phase:2,deny,status:403,log,t:urlDecodeUni,t:lowercase,msg:\'[CTI WAF] SQL Injection Attempt\'"'
+            '    "id:9309999,phase:2,deny,status:403,log,t:urlDecodeUni,t:lowercase,msg:\'[CTI WAF] SQL Injection Attempt\'"',
+            "",
+            "# Quy tắc chặn XSS / Script Injection:",
+            'SecRule ARGS|REQUEST_BODY|REQUEST_URI "@rx (?:<script|javascript:|onerror\\s*=|onload\\s*=|document\\.cookie)" \\\n'
+            '    "id:9301003,phase:2,deny,status:403,log,t:urlDecodeUni,t:lowercase,msg:\'[CTI WAF] XSS / Script Injection Attempt\'"'
         ])
         (waf_dir / "cti_virtual_patching.conf").write_text("\n".join(waf_conf_lines), encoding="utf-8")
         with self.lock:
@@ -382,6 +386,10 @@ class LiveDefenseOrchestrator:
                 elif re.search(r"(?:;\s*(?:wget|curl|bash|sh|powershell|cmd|nc)|cmd=|exec=|\$\(.*\)|`.*`)", combined_check, re.I):
                     triggered_rule = {"rule_id": 9309998, "cve": "CVE-2024-3400", "description": "Vá ảo WAF chặn kỹ thuật Remote Command Execution (RCE)"}
 
+                # Kiểm tra XSS / Script Injection
+                elif re.search(r"(?:<script|javascript:|onerror\s*=|onload\s*=|<svg\s+onload|document\.cookie)", combined_check, re.I):
+                    triggered_rule = {"rule_id": 9301003, "cve": "XSS-SHIELD", "description": "Vá ảo WAF chặn kỹ thuật chèn mã độc XSS / Script Injection"}
+
                 # Kiểm tra JNDI / Log4j Injection
                 elif "${jndi:" in combined_check:
                     triggered_rule = {"rule_id": 9301005, "cve": "CVE-2021-44228", "description": "Vá ảo chặn mã độc khai thác lỗ hổng Log4j / JNDI Injection"}
@@ -519,6 +527,7 @@ class LiveDefenseOrchestrator:
                 ["cmd.exe", "/c", str(fw_bat)],
                 capture_output=True,
                 text=True,
+                errors="replace",
                 timeout=30,
                 creationflags=0x08000000 if os.name == "nt" else 0,
             )
@@ -556,6 +565,7 @@ class LiveDefenseOrchestrator:
                 ["cmd.exe", "/c", str(fw_bat)],
                 capture_output=True,
                 text=True,
+                errors="replace",
                 timeout=30,
                 creationflags=0x08000000 if os.name == "nt" else 0,
             )
@@ -578,6 +588,7 @@ class LiveDefenseOrchestrator:
                 ["powershell", "-NoProfile", "-Command", "Get-NetFirewallRule -DisplayName 'CTI_BLOCK_*' -ErrorAction SilentlyContinue | Select-Object -First 20 Name, DisplayName, Direction, Action, Enabled | ConvertTo-Json -Compress"],
                 capture_output=True,
                 text=True,
+                errors="replace",
                 timeout=15,
                 creationflags=0x08000000 if os.name == "nt" else 0,
             )

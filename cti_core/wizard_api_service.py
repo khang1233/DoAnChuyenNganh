@@ -1420,6 +1420,8 @@ def wizard_verify_exploit(target: str, skill_name: str) -> Dict[str, Any]:
                 [sys.executable, str(script_path), "http://127.0.0.1:8766"],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=15,
                 creationflags=0x08000000 if sys.platform == "win32" else 0,
             )

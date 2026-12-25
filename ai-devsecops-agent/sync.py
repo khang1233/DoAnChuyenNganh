@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 def run_cmd(cmd):
-    result = subprocess.run(cmd, shell=True, text=True, capture_output=True)
+    result = subprocess.run(cmd, shell=True, text=True, errors="replace", capture_output=True)
     return result.returncode, result.stdout.strip(), result.stderr.strip()
 
 def main():

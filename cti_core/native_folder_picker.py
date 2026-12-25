@@ -57,7 +57,7 @@ def pick_folder(initial_dir=None):
             )
             res = subprocess.run(
                 ["powershell", "-NoProfile", "-Command", ps_script],
-                capture_output=True, text=True, timeout=60
+                capture_output=True, text=True, errors="replace", timeout=60
             )
             selected_path = res.stdout.strip()
         except Exception:

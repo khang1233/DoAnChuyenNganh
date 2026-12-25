@@ -26,6 +26,15 @@ CORE_DIR = BENCH_DIR.parent
 if str(CORE_DIR) not in sys.path:
     sys.path.insert(0, str(CORE_DIR))
 
+# Windows console cp1252: ep stdout/stderr sang UTF-8 de in tieng Viet khong crash
+import os
+os.environ.setdefault("PYTHONUTF8", "1")
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 from cti_local_agent_pipeline import ensure_ollama_running, refang, run_single_article_pipeline
 
 ARTICLES_PATH = BENCH_DIR / "articles_400_4scopes_2026.json"

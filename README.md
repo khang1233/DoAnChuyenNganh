@@ -4,7 +4,9 @@ Hệ thống tiếp nhận bản tin tình báo an ninh mạng (CTI), sử dụn
 
 > **Video Demo hệ thống (YouTube):** [Xem Video Demo trực tiếp tại đây](https://www.youtube.com/watch?v=90T_0cU6qX8) (`https://www.youtube.com/watch?v=90T_0cU6qX8`)
 >
-> **Báo cáo Đồ án Chuyên ngành (PDF / Word):** [Xem trực tiếp bản PDF tại đây](https://github.com/khang1233/DoAnChuyenNganh/blob/main/docs/Bao_Cao_Do_An_CTI_AI_Agent.pdf) | [Tải bản Word (.docx)](https://github.com/khang1233/DoAnChuyenNganh/blob/main/docs/Bao_Cao_Do_An_CTI_AI_Agent.docx) (`docs/Bao_Cao_Do_An_CTI_AI_Agent.docx`)
+> **Báo cáo Đồ án Chuyên ngành (PDF / Word):** [Xem trực tiếp bản PDF tại đây](docs/Bao_Cao_Do_An_CTI_AI_Agent.pdf) | [Tải bản Word (.docx)](docs/Bao_Cao_Do_An_CTI_AI_Agent.docx) (`docs/Bao_Cao_Do_An_CTI_AI_Agent.docx`)
+>
+> **Slide thuyết trình bảo vệ Đồ án (Canva — 20 slide):** [Xem Slide trình chiếu tại đây](https://www.canva.com/d/sBKuIDKBNIZZ21a) (`https://www.canva.com/d/sBKuIDKBNIZZ21a`)
 
 ---
 
@@ -125,6 +127,9 @@ defense_skills/<skill-name>/
 ## 📚 TÀI LIỆU HƯỚNG DẪN & BÁO CÁO ĐỒ ÁN
 
 Toàn bộ tài liệu chi tiết của đồ án được tổ chức gọn gàng trong thư mục [docs/](docs/):
+- **Slide thuyết trình bảo vệ Đồ án (Canva — 20 slide)**: [https://www.canva.com/d/sBKuIDKBNIZZ21a](https://www.canva.com/d/sBKuIDKBNIZZ21a)
+- **Báo cáo Đồ án Chuyên ngành bản hoàn chỉnh (PDF)**: [docs/Bao_Cao_Do_An_CTI_AI_Agent.pdf](docs/Bao_Cao_Do_An_CTI_AI_Agent.pdf)
+- **Báo cáo Đồ án Chuyên ngành bản hoàn chỉnh (Word)**: [docs/Bao_Cao_Do_An_CTI_AI_Agent.docx](docs/Bao_Cao_Do_An_CTI_AI_Agent.docx)
 - **Video Demo vận hành & thực nghiệm Before–After (YouTube)**: [https://www.youtube.com/watch?v=90T_0cU6qX8](https://www.youtube.com/watch?v=90T_0cU6qX8)
 - **Báo cáo thực nghiệm 50 bài CTI (Word)**: [docs/BAO_CAO_THUC_NGHIEM_50_BAI_CTI.docx](docs/BAO_CAO_THUC_NGHIEM_50_BAI_CTI.docx)
 - **Báo cáo thực nghiệm 50 bài CTI (Markdown)**: [docs/BAO_CAO_THUC_NGHIEM_50_BAI_CTI.md](docs/BAO_CAO_THUC_NGHIEM_50_BAI_CTI.md)
@@ -180,7 +185,7 @@ Phân loại 4 nhóm nhận định của Agent: **Đúng (TP): 695**, **Sai (FP
 | **TỔNG HỢP (Micro)** | **768** | **706** | **695** | **11** | **73** | **98.44%** | **90.49%** | **94.30%** |
 
 - **xAI Grounding nguyên văn**: Đạt **100.0%** (706/706 chỉ báo có trích dẫn câu gốc).
-- **Tỷ lệ bài hoàn hảo**: 25/50 bài đạt 100% Precision và 100% Recall; 41/50 bài đạt 0 False Positives.
+- **Tỷ lệ bài hoàn hảo**: 25/50 bài đạt 100% Precision và 100% Recall; 40/50 bài đạt 0 False Positives.
 
 ### Bảng 2: Tỷ lệ gói Skill hợp lệ cấu trúc & cú pháp
 | Thành phần Skill | Cơ chế kiểm định | Tổng số gói | Hợp lệ cú pháp thô | Hợp lệ sau kiểm chuẩn | Tỷ lệ hợp lệ |
@@ -196,6 +201,17 @@ Phân loại 4 nhóm nhận định của Agent: **Đúng (TP): 695**, **Sai (FP
 | Log Telemetry Events | `scripts/verify_threat.py` (scan_artifact(log_event)) | 50 | 49/50 | **98.00%** | 0/50 (0%) |
 | Binary / Payload Buffer | `scripts/verify_threat.py` (scan_artifact(payload_bytes)) | 50 | 48/50 | **96.00%** | 0/50 (0%) |
 | Network C2 Indicators | `references/c2_ip_indicators.txt` vs Clean DNS | 43 | 36/43 | **83.72%** | 0/43 (0%) |
+
+---
+
+## KẾT QUẢ MỞ RỘNG TRÊN TẬP 400/400 BÀI CTI 4 PHÂN HỆ (LOCAL LLM QWEN3:8B)
+
+Thực nghiệm mở rộng toàn diện trên bộ **400 bài báo (1.396 IOC Ground Truth từ 8 nguồn, chia đều 100 bài/phân hệ)** (`cti_core/benchmark/ground_truth_400.json` & `cti_core/benchmark/agent_skill_runs_400_qwen3_8b.json`, chạy cục bộ trên RTX 3060 12 GB VRAM):
+
+- **Tỷ lệ hoàn tất & Hợp lệ Skill**: **400/400 bài (100,0%)** · **362/400 (90,5%)** gọi LLM trực tiếp · độ trễ trung bình **18,03s/bài** (trung vị **11,93s**).
+- **xAI Source Grounding**: **100,0% (1.802/1.802 chỉ báo có câu trích dẫn nguyên văn, 0% ảo giác)**.
+- **Tổng hợp toàn tập (1.295 TP · 507 FP · 101 FN)**: **Precision 71,86% · Recall 92,77% · F1-Score 80,99%**.
+- **Theo phân hệ & nhóm trọng điểm**: `SCOPE_WEB` F1 **84,78%** · `SCOPE_NETWORK` F1 **90,19%** · `SCOPE_ENDPOINT` F1 **77,82%** · `SCOPE_HARDWARE` F1 **84,65%** (Recall **100,0%**) · **Nhóm CVE** Precision **94,45%**, Recall **98,69%**, F1 **96,53%**.
 
 ---
 
